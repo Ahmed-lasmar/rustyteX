@@ -121,6 +121,8 @@ pub struct App {
     pub show_row: bool,
     pub show_thumbs: bool,
     pub tools: tools::Tools,
+    pub galley_index: editor::GalleyIndex,
+    pub text_cache: editor::TextCache,
     pub git: sync::GitPanel,
     pub share: Option<share::Share>,
     pub packages: tools::Packages,
@@ -207,6 +209,8 @@ impl App {
             show_row: false,
             show_thumbs: false,
             tools: Default::default(),
+            galley_index: Default::default(),
+            text_cache: Default::default(),
             git: Default::default(),
             share: None,
             packages: Default::default(),
@@ -629,7 +633,7 @@ impl App {
         let language = match self.cfg.spelling {
             _ if self.project.is_none() => return,
             Language::Auto => {
-                if self.language_for != Some(self.revision) {
+                if self.language_for != Some(self.revision) && !self.project.as_ref().is_some_and(|p| p.stale) {
                     self.language_for = Some(self.revision);
                     let project = self.project.as_ref();
                     // The packages may be in a file that the document includes.
@@ -706,7 +710,12 @@ impl App {
             ctx.request_repaint_after(Duration::from_millis(80));
         }
         if let Some(project) = self.project.as_mut().filter(|p| p.stale) {
-            project.update_index();
+            let typing = project.buffer.len() >= 32_768 && ui.input(|i| i.events.iter().any(|e| matches!(e, egui::Event::Text(_))));
+            if !typing {
+                project.update_index();
+            } else {
+                ctx.request_repaint_after(Duration::from_millis(140));
+            }
         }
         self.update_spelling(&ctx);
         self.update_formulas(&ctx);
