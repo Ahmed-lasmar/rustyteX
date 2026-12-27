@@ -383,9 +383,9 @@ fn works_after_a_cleanup_of_its_files() {
         let mut folder = BuildFolder::lasting(home.clone());
         folder.open(&dir, &main);
         let expected = drawn(&complete(&mut folder, &dir, &texbin));
-        let mut random = *seed;
+        let mut random: i32 = *seed;
         let mut dice = |sides: u32| {
-            random = random * 1_103_515_245 % 2_147_483_647 + 12_345;
+            random = random.wrapping_mul(1_103_515_245).wrapping_add(12_345) % 2_147_483_647;
             (random >> 7) as u32 % sides
         };
         for round in 0..rounds {
