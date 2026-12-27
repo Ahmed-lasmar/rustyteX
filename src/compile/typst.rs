@@ -117,7 +117,12 @@ pub fn compile_typst(folder: &mut BuildFolder, project: &Path, root: &Path, stop
 }
 
 /// Parses `typst compile --diagnostic-format short` output into `Problem` items.
-pub fn problems(log: &str) -> Vec<Problem> {
+pub fn problems(log: &str, project: &Path) -> Vec<Problem> {
+    // Typst gives whole paths, on Windows such as `\\?\C:\...`. The app knows the files by their place
+    // in the project.
+    let full = fs::canonicalize(project).unwrap_or_else(|_| project.to_owned());
+    let base = format!("{}/", plain(&full.to_string_lossy()));
+    let parse_loc = |loc: &str| parse_loc(loc).map(|(file, line)| (file.strip_prefix(&base).map(str::to_owned).unwrap_or(file), line));
     let mut out = Vec::new();
     for line in log.lines().map(str::trim).filter(|l| !l.is_empty()) {
         if let Some((_, text)) = own_message(line) {
@@ -146,7 +151,13 @@ fn parse_loc(loc: &str) -> Option<(String, usize)> {
     let (file_and_line, _col) = loc.rsplit_once(':')?;
     let (file, line) = file_and_line.rsplit_once(':')?;
     let number = line.parse::<usize>().ok()?;
-    Some((file.trim_start_matches("./").replace('\\', "/"), number))
+    Some((plain(file.trim_start_matches("./")), number))
+}
+
+/// A path with `/` and without the `\\?\` of Windows.
+fn plain(path: &str) -> String {
+    let path = path.replace('\\', "/");
+    path.strip_prefix("//?/").map(str::to_owned).unwrap_or(path)
 }
 
 #[cfg(test)]
@@ -156,12 +167,20 @@ mod tests {
     #[test]
     fn parses_short_typst_diagnostics() {
         let log = "main.typ:12:5: error: unknown variable: foo\nchapters/intro.typ:3:1: warning: unused import\n";
-        let found = problems(log);
+        let found = problems(log, Path::new("nowhere"));
         assert_eq!(found.len(), 2);
         assert_eq!(found[0].place, Some(("main.typ".into(), 12)));
         assert!(!found[0].warning);
         assert_eq!(found[0].title, "unknown variable: foo");
         assert_eq!(found[1].place, Some(("chapters/intro.typ".into(), 3)));
         assert!(found[1].warning);
+    }
+
+    #[test]
+    fn mistakes_name_the_file_inside_the_project() {
+        let project = std::env::temp_dir();
+        let file = fs::canonicalize(&project).unwrap().join("chapters").join("two.typ");
+        let found = problems(&format!("{}:4:1: error: no\n", file.display()), &project);
+        assert_eq!(found[0].place, Some(("chapters/two.typ".into(), 4)));
     }
 }

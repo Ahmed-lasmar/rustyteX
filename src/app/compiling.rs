@@ -173,7 +173,7 @@ impl App {
             let ok = result.ok;
             let main = root_file.strip_prefix(&project_root).unwrap_or(&root_file).to_string_lossy().replace('\\', "/");
             let found = if typst {
-                compile::typst::problems(&result.log)
+                compile::typst::problems(&result.log, &project_root)
             } else {
                 help::problems(&result.log, &project_root, &main).into_iter().map(|p| p.placed_in(&folder_name)).collect()
             };
