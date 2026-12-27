@@ -745,7 +745,7 @@ impl Listed {
         let mut all = streams.lock().ok()?;
         let from = stream.peer_addr().ok()?.ip();
         let same = |c: &&Connection| !c.known && c.stream.peer_addr().is_ok_and(|a| a.ip() == from);
-        if all.len() > MOST_PEOPLE * 2 || all.values().filter(same).count() >= MOST_UNKNOWN {
+        if all.len() >= MOST_PEOPLE * 2 || all.values().filter(same).count() >= MOST_UNKNOWN {
             return None;
         }
         all.insert(id, Connection { stream: stream.try_clone().ok()?, known: false });
@@ -1340,6 +1340,25 @@ mod tests {
         for bad in ["", "hello", "a#b", "host:1/../x#"] {
             assert!(Invitation::parse(bad).is_none(), "{bad}");
         }
+    }
+
+    #[test]
+    fn only_the_allowed_number_of_connections_is_kept() {
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let address = listener.local_addr().unwrap();
+        let streams = Streams::default();
+        let mut held = Vec::new();
+        for _ in 0..MOST_PEOPLE * 2 {
+            let client = TcpStream::connect(address).unwrap();
+            let server = listener.accept().unwrap().0;
+            let listed = Listed::new(&streams, &client).expect("within the limit");
+            listed.known();
+            held.push((client, server, listed));
+        }
+        assert_eq!(streams.lock().unwrap().len(), MOST_PEOPLE * 2);
+        let extra = TcpStream::connect(address).unwrap();
+        let _accepted = listener.accept().unwrap();
+        assert!(Listed::new(&streams, &extra).is_none(), "the limit must be {}", MOST_PEOPLE * 2);
     }
 
     fn wait(session: &Session) -> Message {
