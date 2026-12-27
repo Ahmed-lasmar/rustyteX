@@ -146,3 +146,50 @@ fn a_file_that_is_not_shared_is_kept_when_a_guest_makes_one_with_its_name() {
         let _ = fs::remove_dir_all(dir);
     }
 }
+
+#[test]
+fn a_kept_file_does_not_replace_an_earlier_conflict_copy() {
+    use collab::{Message, Session};
+    let (dir, mut ui) = open_app("existing-copy");
+    fs::write(dir.join("old.tex"), b"caf\xe9").unwrap();
+    let (session, host, _sent) = Session::for_test();
+    ui.state_mut().begin_session(session, false);
+    host.send(Message::Welcome { id: 1, project: "Mine".into(), files: 0 }).unwrap();
+    ui.run_steps(2);
+    let root = ui.state().project.as_ref().unwrap().root.clone();
+    fs::write(root.join("old.tex"), b"caf\xe9").unwrap();
+    fs::write(root.join("old-mine.tex"), b"first copy").unwrap();
+    fs::write(root.join("old-mine-2.tex"), b"second copy").unwrap();
+    host.send(Message::File { path: "old.tex".into(), bytes: b"new".to_vec(), revision: 0 }).unwrap();
+    ui.run_steps(2);
+    assert!(ui.state().share.is_some());
+    assert_eq!(fs::read(root.join("old.tex")).unwrap(), b"new");
+    assert_eq!(fs::read(root.join("old-mine.tex")).unwrap(), b"first copy");
+    assert_eq!(fs::read(root.join("old-mine-2.tex")).unwrap(), b"second copy");
+    assert_eq!(fs::read(root.join("old-mine-3.tex")).unwrap(), b"caf\xe9");
+    for dir in [dir, root] {
+        let _ = fs::remove_dir_all(dir);
+    }
+}
+
+#[test]
+fn two_conflicts_on_one_file_keep_both_earlier_versions() {
+    use collab::{Message, Session};
+    let (dir, mut ui) = open_app("conflicts");
+    let (session, host, _sent) = Session::for_test();
+    ui.state_mut().begin_session(session, false);
+    host.send(Message::Welcome { id: 1, project: "Mine".into(), files: 0 }).unwrap();
+    ui.run_steps(2);
+    let root = ui.state().project.as_ref().unwrap().root.clone();
+    for text in ["first", "second", "third"] {
+        host.send(Message::File { path: "a.tex".into(), bytes: text.as_bytes().to_vec(), revision: 0 }).unwrap();
+        ui.run_steps(1);
+    }
+    assert!(ui.state().share.is_some());
+    assert_eq!(fs::read(root.join("a.tex")).unwrap(), b"third");
+    assert_eq!(fs::read(root.join("a-mine.tex")).unwrap(), b"first");
+    assert_eq!(fs::read(root.join("a-mine-2.tex")).unwrap(), b"second");
+    for dir in [dir, root] {
+        let _ = fs::remove_dir_all(dir);
+    }
+}

@@ -2,6 +2,8 @@
 // where the others are.
 
 use std::collections::{BTreeMap, HashMap, HashSet};
+use std::fs::OpenOptions;
+use std::io::{ErrorKind, Write};
 use std::ops::Range;
 use std::sync::mpsc::{self, Receiver, TryRecvError};
 use std::time::{Duration, Instant};
@@ -101,6 +103,35 @@ fn write_file(root: &Path, rel: &str, bytes: &[u8]) -> Result<(), String> {
     fs::create_dir_all(folder)
         .and_then(|_| store::write(&path, bytes))
         .map_err(|e| t!("Could not save {name}: {reason}.", name = rel, reason = store::reason(&e)))
+}
+
+/// Writes a conflict copy under the first unused name: `name-mine.ext`, `name-mine-2.ext`, ...
+/// Creating the file exclusively reserves the name without replacing an older copy.
+fn write_conflict_copy(root: &Path, rel: &str, bytes: &[u8]) -> Result<String, String> {
+    let (stem, extension) = rel.rsplit_once('.').unwrap_or((rel, "tex"));
+    for number in 1usize.. {
+        let name = if number == 1 { format!("{stem}-mine.{extension}") } else { format!("{stem}-mine-{number}.{extension}") };
+        let path = root.join(&name);
+        if !safe_path(&name) || !stays_inside(root, &path) {
+            return Err(t!("{name} was not saved, because it is outside the project.", name));
+        }
+        let folder = path.parent().unwrap_or(root);
+        if let Err(e) = fs::create_dir_all(folder) {
+            return Err(t!("Could not save {name}: {reason}.", name, reason = store::reason(&e)));
+        }
+        match OpenOptions::new().write(true).create_new(true).open(&path) {
+            Ok(mut file) => {
+                if let Err(e) = file.write_all(bytes) {
+                    let _ = fs::remove_file(&path);
+                    return Err(t!("Could not save {name}: {reason}.", name, reason = store::reason(&e)));
+                }
+                return Ok(name);
+            }
+            Err(e) if e.kind() == ErrorKind::AlreadyExists => {}
+            Err(e) => return Err(t!("Could not save {name}: {reason}.", name, reason = store::reason(&e))),
+        }
+    }
+    unreachable!()
 }
 
 impl App {
@@ -605,20 +636,19 @@ impl App {
             return Err(t!("The project became too large.").into());
         }
         let mut renamed = None;
-        let (stem, extension) = path.rsplit_once('.').unwrap_or((&path, "tex"));
-        let other_name = format!("{stem}-mine.{extension}");
         let file = share.root.join(&path);
         if !share.docs.contains_key(&path) && !share.pictures.contains_key(&path) && stays_inside(&share.root, &file) && file.is_file() {
             // A file that is not shared, because of its size or encoding, must not be lost.
-            fs::rename(&file, share.root.join(&other_name))
-                .map_err(|e| t!("Could not keep your {path}: {reason}.", path, reason = store::reason(&e)))?;
-            renamed = Some(other_name.clone());
+            let bytes = fs::read(&file).map_err(|e| t!("Could not keep your {path}: {reason}.", path, reason = store::reason(&e)))?;
+            let other_name = write_conflict_copy(&share.root, &path, &bytes)?;
+            fs::remove_file(&file).map_err(|e| t!("Could not keep your {path}: {reason}.", path, reason = store::reason(&e)))?;
+            renamed = Some(other_name);
         }
         if is_text(&path) {
             let text = String::from_utf8(bytes.clone()).map_err(|_| t!("It sent a damaged file."))?;
             if let Some(mine) = share.docs.get(&path).filter(|d| d.text != text) {
                 // Someone else made a file with this name first. Keep this one under another name.
-                write_file(&share.root, &other_name, mine.text.as_bytes())?;
+                let other_name = write_conflict_copy(&share.root, &path, mine.text.as_bytes())?;
                 renamed = Some(other_name);
             }
             share.docs.insert(path.clone(), Doc::new(text, revision));
