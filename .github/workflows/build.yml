@@ -413,4 +413,6 @@ jobs:
           grep -qx "version = \"$version\"" Cargo.toml || { echo "Tag $TAG does not match Cargo.toml"; exit 1; }
           awk -v h="## $version" '$0 == h {on=1; next} /^## / {on=0} on' CHANGELOG.md > notes.md
           (cd dist && sha256sum -- * > SHA256SUMS.txt)
-          gh release create "$TAG" dist/* --verify-tag --title "rustyteX ${TAG#v}" --notes-file notes.md $kind
+          # A release can have a name: the first "### " line of its notes.
+          name=$(sed -n 's/^### //p' notes.md | head -n 1)
+          gh release create "$TAG" dist/* --verify-tag --title "rustyteX ${TAG#v}${name:+: $name}" --notes-file notes.md $kind

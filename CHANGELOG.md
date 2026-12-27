@@ -1,5 +1,14 @@
 # Changelog
 
+## 3.1.2
+
+### Changes from the community
+
+- Typing in long files is much faster, above all in the visual editor, by [@Ahmed-lasmar](https://github.com/Ahmed-lasmar)
+- You can also write Typst documents (`.typ`). Typst is not included: install it from typst.app. By [@noalibi99](https://github.com/noalibi99)
+- In shared projects, a new copy of your version of a file no longer replaces an earlier one, by [@Achraf-Rejouan](https://github.com/Achraf-Rejouan)
+- Shared projects keep to the highest number of connections, by [@Achraf-Rejouan](https://github.com/Achraf-Rejouan)
+
 ## 3.1.1
 
 - Packages for Ubuntu, Debian and Arch with TeX included, and an archive for every other Linux
