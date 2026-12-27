@@ -61,7 +61,7 @@ msgid "Install the package of rustyteX for your system, which includes TeX, or i
 msgstr ""
 
 #: src/app/compiling.rs
-msgid "No .tex file found in this project. Create main.tex first."
+msgid "No .tex or .typ file found in this project. Create main.tex or main.typ first."
 msgstr ""
 
 #: src/app/compiling.rs
@@ -626,6 +626,10 @@ msgstr ""
 
 #: src/compile/tex.rs
 msgid "Compilation was stopped, because it took too long or wrote too much. Look for a loop that never ends."
+msgstr ""
+
+#: src/compile/typst.rs
+msgid "Typst is not installed. Install it from typst.app or with your package manager."
 msgstr ""
 
 #: src/compile.rs

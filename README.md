@@ -305,6 +305,9 @@ uses the internet only for this:
   *Check for updates at startup* under *Help > About rustyteX*.
 - When you click on it: installing a LaTeX package, saving to GitHub, sharing a project, and pages
   that open in your browser. A report of a problem is only sent if you send it there yourself.
+- When compiling a Typst document that imports third-party packages (such as `@preview/...`),
+  Typst downloads those packages from the Typst package registry (`packages.typst.org`) and caches
+  them locally.
 
 ## Build from source
 

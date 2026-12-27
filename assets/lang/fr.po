@@ -62,8 +62,8 @@ msgid "Install the package of rustyteX for your system, which includes TeX, or i
 msgstr "Installez le package de rustyteX pour votre système, qui contient TeX, ou installez TeX Live."
 
 #: src/app/compiling.rs
-msgid "No .tex file found in this project. Create main.tex first."
-msgstr "Aucun fichier .tex dans ce projet. Créez d’abord main.tex."
+msgid "No .tex or .typ file found in this project. Create main.tex or main.typ first."
+msgstr "Aucun fichier .tex ou .typ dans ce projet. Créez d’abord main.tex ou main.typ."
 
 #: src/app/compiling.rs
 msgid "Nothing to compile"
@@ -628,6 +628,10 @@ msgstr "LaTeX n’a pas pu enregistrer ses fichiers, car {reason}."
 #: src/compile/tex.rs
 msgid "Compilation was stopped, because it took too long or wrote too much. Look for a loop that never ends."
 msgstr "La compilation a été arrêtée, car elle durait trop longtemps ou écrivait trop de données. Cherchez une boucle sans fin."
+
+#: src/compile/typst.rs
+msgid "Typst is not installed. Install it from typst.app or with your package manager."
+msgstr "Typst n’est pas installé. Installez-le depuis typst.app ou avec votre gestionnaire de paquets."
 
 #: src/compile.rs
 msgid "Root file is not inside the project folder."
