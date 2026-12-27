@@ -338,6 +338,16 @@ Everybody is welcome. You can [translate the app](assets/lang/README.md) or
 [CONTRIBUTING.md](CONTRIBUTING.md) explains how to build and test the app and which file does what.
 Please report security problems [privately](SECURITY.md).
 
+## Thank you
+
+These people made rustyteX better with their code:
+
+- [@noalibi99](https://github.com/noalibi99): Typst documents
+- [@Ahmed-lasmar](https://github.com/Ahmed-lasmar): faster writing in long files
+- [@Achraf-Rejouan](https://github.com/Achraf-Rejouan): safer shared projects, and a fix in the tests
+
+[You can be next](CONTRIBUTING.md).
+
 ## License
 
 [MIT](LICENSE). Release packages include the licenses of the bundled libraries.
