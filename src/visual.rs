@@ -18,6 +18,10 @@ use crate::theme::{semibold_family, Palette};
 const LIST_INDENT: f32 = 26.0;
 /// Widest picture that is kept, in pixels.
 const LARGEST_IMAGE: u32 = 1400;
+/// How many lines above and below the visible ones are styled in long files.
+pub const AROUND: usize = 160;
+/// Files at or below this line count are parsed whole with zero windowing.
+const WINDOW_AFTER: usize = 2 * AROUND + 100;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 struct Style {
@@ -89,6 +93,8 @@ struct Parser<'a> {
     reveal: Option<Range<usize>>,
     formulas: std::iter::Peekable<std::vec::IntoIter<Formula>>,
     out: Vec<Piece>,
+    /// Byte ranges whose rendering depends on `reveal`.
+    sensitive: Vec<Range<usize>>,
     /// Open lists: the number of the last item, or None for bullets.
     lists: Vec<Option<usize>>,
     /// How many commands are around the current text.
@@ -197,7 +203,8 @@ impl<'a> Parser<'a> {
         self.out.push(Piece { range, kind, indent, starts_line });
     }
 
-    fn touched(&self, range: &Range<usize>) -> bool {
+    fn touched(&mut self, range: &Range<usize>) -> bool {
+        self.sensitive.push(range.clone());
         self.reveal.as_ref().is_some_and(|r| r.start <= range.end && range.start <= r.end)
     }
 
@@ -236,6 +243,43 @@ impl<'a> Parser<'a> {
         } else {
             at
         }
+    }
+
+    fn run_until(&mut self, start: usize, stop_after: usize, style: Style) -> usize {
+        let text = self.text;
+        let bytes = text.as_bytes();
+        let limit = text.len();
+        let mut i = start;
+        let mut from = i;
+        while i < stop_after {
+            while self.formulas.peek().is_some_and(|f| f.range.start < i) {
+                self.formulas.next();
+            }
+            let line_start = i == 0 || bytes[i - 1] == b'\n';
+            let special = matches!(bytes[i], b'\\' | b'%' | b'$' | b'~' | b'{' | b'}');
+            let blank = line_start && matches!(bytes[i], b' ' | b'\t');
+            if !special && !blank {
+                i += text[i..].chars().next().map_or(1, char::len_utf8);
+                if bytes[i - 1] == b'\n' {
+                    // Every line is a piece of its own, because lines can be indented.
+                    self.push(from..i, Kind::Text(style));
+                    from = i;
+                }
+                continue;
+            }
+            self.push(from..i, Kind::Text(style));
+            i = if blank {
+                let end = i + bytes[i..limit].iter().take_while(|b| matches!(b, b' ' | b'\t')).count();
+                self.push(i..end, Kind::Hidden);
+                end
+            } else {
+                self.construct(i, limit, style)
+            }
+            .clamp(i + 1, limit);
+            from = i;
+        }
+        self.push(from..i, Kind::Text(style));
+        i
     }
 
     fn run(&mut self, range: Range<usize>, style: Style) {
@@ -303,6 +347,7 @@ impl<'a> Parser<'a> {
             let next = text[i + 1..limit].chars().next();
             let end = i + 1 + next.map_or(0, char::len_utf8);
             if next.is_some_and(|c| "%&_$#{}".contains(c)) {
+                self.sensitive.push(i..end);
                 let touched = self.reveal.as_ref().is_some_and(|r| r.start == i + 1 && r.is_empty());
                 self.markup(i..i + 1, touched);
                 self.push(i + 1..end, Kind::Text(style));
@@ -391,6 +436,7 @@ impl<'a> Parser<'a> {
                 end += usize::from(bytes.get(end) == Some(&b' '));
                 let end = end.min(limit);
                 // The cursor at the start of the item's text does not count.
+                self.sensitive.push(i..end);
                 let inside = self.reveal.as_ref().is_some_and(|r| r.start < end && i <= r.end);
                 self.push(i..end, if inside { Kind::Code } else { Kind::Drawing(Drawing::Mark(mark)) });
                 return end;
@@ -502,9 +548,126 @@ impl<'a> Parser<'a> {
     }
 }
 
+fn merge_ranges(mut ranges: Vec<Range<usize>>) -> Vec<Range<usize>> {
+    if ranges.len() <= 1 {
+        return ranges;
+    }
+    ranges.sort_unstable_by_key(|r| (r.start, r.end));
+    let mut merged: Vec<Range<usize>> = Vec::with_capacity(ranges.len());
+    for r in ranges {
+        if let Some(last) = merged.last_mut().filter(|last| r.start <= last.end) {
+            last.end = last.end.max(r.end);
+        } else {
+            merged.push(r);
+        }
+    }
+    merged
+}
+
+/// Whether `reveal` overlaps any merged range in `sensitive`.
+pub fn touches_any(sensitive: &[Range<usize>], reveal: Option<&Range<usize>>) -> bool {
+    let Some(reveal) = reveal else {
+        return false;
+    };
+    let idx = sensitive.partition_point(|r| r.end < reveal.start);
+    sensitive.get(idx).is_some_and(|r| r.start <= reveal.end)
+}
+
+/// Scans `doc_start..target` to recover list nesting and snap back past any construct straddling `target`.
+fn pre_scan(text: &str, doc_start: usize, target: usize) -> (usize, Vec<Option<usize>>) {
+    let bytes = text.as_bytes();
+    let mut lists: Vec<Option<usize>> = Vec::new();
+    let mut i = doc_start;
+    while i < target {
+        let skip = bytes[i..target].iter().take_while(|&&b| b != b'%' && b != b'\\').count();
+        if skip > 0 {
+            i += skip;
+            continue;
+        }
+        if bytes[i] == b'%' {
+            i += text[i..].find('\n').map_or(text.len() - i, |n| n + 1);
+            continue;
+        }
+        match bytes.get(i + 1) {
+            Some(b'v' | b'l') if bytes[i..].starts_with(b"\\verb") || bytes[i..].starts_with(b"\\lstinline") => {
+                if let Some(lit) = literal(text, i) {
+                    i = lit.end;
+                    continue;
+                }
+            }
+            Some(b'b') if bytes[i..].starts_with(b"\\begin{") => {
+                let name_start = i + 7;
+                if let Some(len) = bytes[name_start..].iter().take(32).position(|&b| b == b'}') {
+                    let env = &text[name_start..name_start + len];
+                    let after = name_start + len + 1;
+                    let base_env = env.trim_end_matches('*');
+                    if matches!(env, "itemize" | "enumerate" | "description") {
+                        lists.push((env == "enumerate").then_some(0));
+                        i = after;
+                        continue;
+                    }
+                    let is_lit = literal(text, i).is_some();
+                    let is_block = is_lit
+                        || matches!(base_env, "figure" | "table" | "tabular" | "tikzpicture")
+                        || math::ENVIRONMENTS.contains(&base_env);
+                    if is_block {
+                        let close = format!("\\end{{{env}}}");
+                        match text[after..].find(&close).map(|n| after + n + close.len()) {
+                            Some(end) if end > target => return (i, lists),
+                            Some(end) if is_lit || matches!(base_env, "tabular" | "tikzpicture") => {
+                                i = end;
+                                continue;
+                            }
+                            Some(_) => {
+                                i = after;
+                                continue;
+                            }
+                            None if is_lit => return (i, lists),
+                            None => {
+                                i = after;
+                                continue;
+                            }
+                        }
+                    }
+                    i = after;
+                    continue;
+                }
+            }
+            Some(b'e') if bytes[i..].starts_with(b"\\end{") => {
+                let name_start = i + 5;
+                if let Some(len) = bytes[name_start..].iter().take(32).position(|&b| b == b'}') {
+                    let env = &text[name_start..name_start + len];
+                    if matches!(env, "itemize" | "enumerate" | "description") {
+                        lists.pop();
+                    }
+                    i = name_start + len + 1;
+                    continue;
+                }
+            }
+            Some(b'i') if bytes[i..].starts_with(b"\\item") && !bytes.get(i + 5).is_some_and(u8::is_ascii_alphabetic) => {
+                if let Some(Some(n)) = lists.last_mut() {
+                    *n += 1;
+                }
+                i += 5;
+                continue;
+            }
+            _ => {}
+        }
+        i += 1;
+        let letters = bytes[i..].iter().take_while(|b| b.is_ascii_alphabetic()).count();
+        if letters > 0 {
+            i += letters;
+        } else if let Some(c) = text[i..].chars().next() {
+            i += c.len_utf8();
+        }
+    }
+    (target, lists)
+}
+
+#[cfg(test)]
 fn parse(text: &str, reveal: Option<Range<usize>>) -> Vec<Piece> {
     let formulas = math::formulas(text).into_iter().peekable();
-    let mut parser = Parser { text, reveal, formulas, out: Vec::new(), lists: Vec::new(), depth: 0 };
+    let mut parser = Parser { text, reveal, formulas, out: Vec::new(), sensitive: Vec::new(), lists: Vec::new(), depth: 0 };
     const BEGIN: &str = "\\begin{document}";
     let mut start = 0;
     if let Some(at) = text.find(BEGIN) {
@@ -678,7 +841,26 @@ pub struct Setting<'a> {
     pub files: usize,
 }
 
+/// Cached pre-window state so edits inside the window skip scanning the file prefix.
+#[derive(Clone)]
+pub struct Prefix {
+    pub line_start: usize,
+    pub window_start: usize,
+    pub lists: Vec<Option<usize>>,
+    pub chars_before: usize,
+}
+
+/// Output of laying out the visual editor, with optional viewport windowing.
+#[cfg(test)]
+pub struct Layout {
+    pub job: LayoutJob,
+    pub placed: Vec<Placed>,
+    pub sensitive: Vec<Range<usize>>,
+    pub whole: bool,
+}
+
 /// Lays out the text without its markup. Also returns what to draw between the text.
+#[cfg(test)]
 pub fn layout(
     ctx: &egui::Context,
     text: &str,
@@ -687,29 +869,152 @@ pub fn layout(
     formulas: &mut Formulas,
     images: &mut Images,
 ) -> (LayoutJob, Vec<Placed>) {
+    let out = layout_window(ctx, text, reveal, None, None, look, formulas, images);
+    (out.job, out.placed)
+}
+
+/// Lays out the text, styling only `window` (in 0-based line numbers) on long files.
+#[cfg(test)]
+#[allow(clippy::too_many_arguments)]
+pub fn layout_window(
+    ctx: &egui::Context,
+    text: &str,
+    reveal: Option<Range<usize>>,
+    window: Option<Range<usize>>,
+    cached_prefix: Option<&Prefix>,
+    look: &Setting,
+    formulas: &mut Formulas,
+    images: &mut Images,
+) -> Layout {
+    let mut job = LayoutJob { text: text.to_owned(), ..Default::default() };
+    let mut placed = Vec::new();
+    let (sensitive, whole, _) = layout_window_into(ctx, &mut job, &mut placed, reveal, window, cached_prefix, look, formulas, images);
+    Layout { job, placed, sensitive, whole }
+}
+
+/// Lays out `job.text` in place, reusing `job.text` and `job.sections` allocations.
+#[allow(clippy::too_many_arguments)]
+pub fn layout_window_into(
+    ctx: &egui::Context,
+    job: &mut LayoutJob,
+    placed: &mut Vec<Placed>,
+    reveal: Option<Range<usize>>,
+    window: Option<Range<usize>>,
+    cached_prefix: Option<&Prefix>,
+    look: &Setting,
+    formulas: &mut Formulas,
+    images: &mut Images,
+) -> (Vec<Range<usize>>, bool, Option<Prefix>) {
+    const BEGIN: &str = "\\begin{document}";
+    let text = job.text.as_str();
+    let is_long = window.is_some()
+        && (cached_prefix.is_some() || text.as_bytes().iter().filter(|&&b| b == b'\n').take(WINDOW_AFTER + 1).count() > WINDOW_AFTER);
+    let windowed = window.filter(|_| is_long);
+    let mut next_prefix = None;
+    let mut chars_before_start = None;
+    let (parse_start, parsed_end, pieces, sensitive) = if let Some(win) = windowed {
+        if let Some(pref) = cached_prefix.filter(|p| p.line_start == win.start && p.window_start <= text.len()) {
+            let tail = crate::highlight::lines(&text[pref.window_start..], &(0..win.len()));
+            let stop_after = pref.window_start + tail.end;
+            let formulas = math::formulas_from(text, pref.window_start, stop_after).into_iter().peekable();
+            let mut parser = Parser { text, reveal, formulas, out: Vec::new(), sensitive: Vec::new(), lists: pref.lists.clone(), depth: 0 };
+            let end = parser.run_until(pref.window_start, stop_after.max(pref.window_start), Style::default());
+            chars_before_start = Some(pref.chars_before);
+            next_prefix = Some(pref.clone());
+            (pref.window_start, end, parser.out, merge_ranges(parser.sensitive))
+        } else {
+            let byte_range = crate::highlight::lines(text, &win);
+            let doc_start = text.find(BEGIN).map_or(0, |at| at + BEGIN.len());
+            if byte_range.start <= doc_start {
+                let formulas = math::formulas_in(text, 0, byte_range.end).into_iter().peekable();
+                let mut parser = Parser { text, reveal, formulas, out: Vec::new(), sensitive: Vec::new(), lists: Vec::new(), depth: 0 };
+                if doc_start > 0 {
+                    if parser.touched(&(0..doc_start)) {
+                        parser.push(0..doc_start, Kind::Code);
+                    } else {
+                        parser.push(0..doc_start, Kind::Drawing(Drawing::Label(t!("Document settings").into())));
+                    }
+                }
+                let end = parser.run_until(doc_start, byte_range.end.max(doc_start), Style::default());
+                (0, end, parser.out, merge_ranges(parser.sensitive))
+            } else {
+                let (mut start, lists) = pre_scan(text, doc_start, byte_range.start);
+                let formulas = math::formulas_in(text, start, byte_range.end);
+                if let Some(first) = formulas.first().filter(|f| f.range.start < start) {
+                    start = first.range.start;
+                }
+                let saved_lists = (start == byte_range.start).then(|| lists.clone());
+                let mut parser = Parser {
+                    text,
+                    reveal,
+                    formulas: formulas.into_iter().peekable(),
+                    out: Vec::new(),
+                    sensitive: Vec::new(),
+                    lists,
+                    depth: 0,
+                };
+                let end = parser.run_until(start, byte_range.end.max(start), Style::default());
+                if let Some(saved_lists) = saved_lists {
+                    let chars_before = text[..start].chars().count();
+                    chars_before_start = Some(chars_before);
+                    next_prefix = Some(Prefix { line_start: win.start, window_start: start, lists: saved_lists, chars_before });
+                }
+                (start, end, parser.out, merge_ranges(parser.sensitive))
+            }
+        }
+    } else {
+        let formulas = math::formulas(text).into_iter().peekable();
+        let mut parser = Parser { text, reveal, formulas, out: Vec::new(), sensitive: Vec::new(), lists: Vec::new(), depth: 0 };
+        let mut start = 0;
+        if let Some(at) = text.find(BEGIN) {
+            start = at + BEGIN.len();
+            if parser.touched(&(0..start)) {
+                parser.push(0..start, Kind::Code);
+            } else {
+                parser.push(0..start, Kind::Drawing(Drawing::Label(t!("Document settings").into())));
+            }
+        }
+        parser.run(start..text.len(), Style::default());
+        (0, text.len(), parser.out, merge_ranges(parser.sensitive))
+    };
+    let whole = parse_start == 0 && parsed_end == text.len();
+
     let p = look.palette;
     let base = look.font_size * 1.1;
     let line = |size: f32| (size * 1.6).round();
-    let mut job = LayoutJob { text: text.to_owned(), ..Default::default() };
     job.wrap.max_width = look.width;
-    let mut placed = Vec::new();
-    let mut chars = 0;
-    let mut counted = 0;
+    job.sections.clear();
+    placed.clear();
+    let mut chars = chars_before_start.unwrap_or_else(|| text[..parse_start].chars().count());
+    let mut counted = parse_start;
     let hidden = |height: f32| TextFormat {
         font_id: FontId::proportional(0.001),
         color: Color32::TRANSPARENT,
         line_height: Some(height),
         ..Default::default()
     };
+    // Off-screen unstyled text includes raw markup, so slightly narrower glyphs keep wrapped row counts close.
+    let plain_fmt =
+        TextFormat { font_id: FontId::proportional(base * 0.72), color: p.text, line_height: Some(line(base)), ..Default::default() };
     let mut add = |range: Range<usize>, format: TextFormat, leading_space: f32, wrap_indent: f32| {
-        if !range.is_empty() {
-            let byte_range = egui::text::ByteIndex(range.start)..egui::text::ByteIndex(range.end);
-            job.sections.push(LayoutSection { leading_space, wrap_indent, byte_range, format });
+        if range.is_empty() {
+            return;
         }
+        if leading_space == 0.0 {
+            if let Some(last) =
+                job.sections.last_mut().filter(|l| l.leading_space == 0.0 && l.wrap_indent == wrap_indent && l.format == format)
+            {
+                last.byte_range.end = egui::text::ByteIndex(range.end);
+                return;
+            }
+        }
+        let byte_range = egui::text::ByteIndex(range.start)..egui::text::ByteIndex(range.end);
+        job.sections.push(LayoutSection { leading_space, wrap_indent, byte_range, format });
     };
+    add(0..parse_start, plain_fmt.clone(), 0.0, 0.0);
     let code =
         TextFormat { font_id: FontId::monospace(base * 0.88), color: p.command, line_height: Some(line(base)), ..Default::default() };
-    for piece in parse(text, reveal) {
+    for piece in pieces {
         let Piece { range, kind, indent, starts_line } = piece;
         let lead = if starts_line { indent } else { 0.0 };
         chars += text[counted..range.start].chars().count();
@@ -817,6 +1122,7 @@ pub fn layout(
         add(rest..range.end, hidden(0.5), 0.0, indent);
         placed.push(Placed { at: chars, range, size, drawing, shown, indent });
     }
+    add(parsed_end..text.len(), plain_fmt, 0.0, 0.0);
     if job.sections.is_empty() {
         let format = TextFormat { line_height: Some(line(base)), font_id: FontId::proportional(base), ..Default::default() };
         job.sections.push(LayoutSection {
@@ -826,27 +1132,61 @@ pub fn layout(
             format,
         });
     }
-    (job, placed)
+    job.debug_sanity_check();
+    (sensitive, whole, next_prefix)
+}
+
+/// Checks that windowed visual layout preserves full text coverage and valid placement offsets.
+#[cfg(test)]
+pub fn check_window(text: &str, reveal: Option<Range<usize>>, visible: Range<usize>) {
+    let ctx = egui::Context::default();
+    let look = Setting { palette: crate::theme::palette(false), font_size: 14.0, width: 700.0, folders: Vec::new(), files: 0 };
+    let out = layout_window(&ctx, text, reveal, Some(visible), None, &look, &mut Formulas::default(), &mut Images::default());
+    assert_eq!(out.job.text, text);
+    out.job.debug_sanity_check();
+    assert_eq!(out.job.sections.last().map_or(0, |s| s.byte_range.end.0), text.len());
+    assert!(out.job.sections.windows(2).all(|s| s[0].byte_range.end == s[1].byte_range.start));
+    let mut prev_at = 0;
+    for item in &out.placed {
+        assert!(item.at >= prev_at);
+        prev_at = item.at;
+        assert_eq!(item.at, text[..item.range.start].chars().count());
+    }
 }
 
 /// Draws formulas, images and marks. Returns where the tables are, to open them with a click.
-pub fn paint(ui: &egui::Ui, galley: &Galley, origin: Pos2, placed: &[Placed], look: &Setting) -> Vec<(Rect, usize)> {
+pub fn paint(ui: &egui::Ui, galley: &Galley, row_chars: &[usize], origin: Pos2, placed: &[Placed], look: &Setting) -> Vec<(Rect, usize)> {
+    if placed.is_empty() || galley.rows.is_empty() || row_chars.len() != galley.rows.len() + 1 {
+        return Vec::new();
+    }
     let p = look.palette;
     let base = look.font_size * 1.1;
     let clip = ui.clip_rect();
+    let min_y = clip.top() - 60.0 - origin.y;
+    let max_y = clip.bottom() + 60.0 - origin.y;
+    let first_row = galley.rows.partition_point(|row| row.pos.y + row.row.size.y < min_y);
+    let end_row = galley.rows.partition_point(|row| row.pos.y <= max_y);
+    if first_row >= end_row {
+        return Vec::new();
+    }
+    let min_char = row_chars[first_row];
+    let max_char = row_chars[end_row];
+    let first_item = placed.partition_point(|item| item.at < min_char);
+    let end_item = placed.partition_point(|item| item.at <= max_char);
     let painter = ui.painter();
     let whole = Rect::from_min_max(Pos2::ZERO, pos2(1.0, 1.0));
     let mut tables = Vec::new();
-    for item in placed {
-        let cursor = egui::text::CCursor::new(item.at);
-        let caret = galley.pos_from_cursor(cursor).translate(origin.to_vec2());
-        let row = galley.rows.iter().find(|row| {
-            let top = origin.y + row.pos.y;
-            top <= caret.center().y && caret.center().y <= top + row.row.size.y
-        });
-        let Some(row) = row else {
-            continue;
-        };
+    for item in &placed[first_item..end_item] {
+        let mut r = first_row + row_chars[first_row..=end_row].partition_point(|&start| start <= item.at).saturating_sub(1);
+        if r >= galley.rows.len() {
+            r = galley.rows.len() - 1;
+        }
+        while r > 0 && row_chars[r] == item.at && !galley.rows[r - 1].ends_with_newline {
+            r -= 1;
+        }
+        let row = &galley.rows[r];
+        let col = egui::text::CharIndex(item.at.saturating_sub(row_chars[r]));
+        let caret_left = origin.x + row.pos.x + row.x_offset(col);
         let top = origin.y + row.pos.y;
         let rect = Rect::from_min_max(pos2(origin.x + item.indent, top), pos2(origin.x + look.width, top + row.row.size.y));
         if !rect.expand(60.0).intersects(clip) {
@@ -863,7 +1203,7 @@ pub fn paint(ui: &egui::Ui, galley: &Galley, origin: Pos2, placed: &[Placed], lo
                     let text = row.glyphs.iter().find(|g| g.font_height > 4.0);
                     let baseline = text.map_or(rect.bottom() - rect.height() * 0.36, |g| top + g.pos.y);
                     let below = depth * item.size.y / size.y;
-                    let at = pos2(caret.left(), baseline + below - item.size.y);
+                    let at = pos2(caret_left, baseline + below - item.size.y);
                     painter.image(texture.id(), Rect::from_min_size(at, item.size), whole, p.text);
                 }
             }
@@ -1086,5 +1426,46 @@ mod tests {
         for end in (0..text.len()).filter(|c| text.is_char_boundary(*c)) {
             seen(&text[..end], Some(end));
         }
+    }
+
+    #[test]
+    fn windowed_layout_matches_full_file() {
+        let mut text = String::from("\\documentclass{article}\n\\begin{document}\n\\begin{enumerate}\n  \\item First\n");
+        for i in 0..700 {
+            if i == 350 {
+                text.push_str("  \\begin{itemize}\n    \\item Nested\n  \\end{itemize}\n");
+            } else if i == 380 {
+                text.push_str("\\begin{lstlisting}\n$x$ \\item\n\\end{lstlisting}\n");
+            } else if i == 400 {
+                text.push_str("\\begin{figure}\n\\includegraphics{plot.png}\n\\caption{Plot}\n\\end{figure}\n");
+            } else if i == 420 {
+                text.push_str("\\begin{table}\n\\caption{T}\n\\begin{tabular}{ll}\na & b\n\\end{tabular}\n\\end{table}\n");
+            } else {
+                text.push_str("Some \\textbf{bold} text with $x^2$ inside.\n");
+            }
+        }
+        text.push_str("  \\item Last\n\\end{enumerate}\n\\end{document}\n");
+        let ctx = egui::Context::default();
+        let look = Setting { palette: crate::theme::palette(false), font_size: 14.0, width: 700.0, folders: Vec::new(), files: 0 };
+        let full = layout_window(&ctx, &text, None, None, None, &look, &mut Formulas::default(), &mut Images::default());
+        let visible = 340..460;
+        let win = layout_window(&ctx, &text, None, Some(visible.clone()), None, &look, &mut Formulas::default(), &mut Images::default());
+        assert!(!win.whole);
+        assert_eq!(win.job.text, full.job.text);
+        win.job.debug_sanity_check();
+        let byte_range = crate::highlight::lines(&text, &visible);
+        let full_placed: Vec<_> =
+            full.placed.iter().filter(|p| p.range.start >= byte_range.start && p.range.end <= byte_range.end).collect();
+        let win_placed: Vec<_> = win.placed.iter().filter(|p| p.range.start >= byte_range.start && p.range.end <= byte_range.end).collect();
+        assert_eq!(win_placed.len(), full_placed.len());
+        for (w, f) in win_placed.iter().zip(full_placed.iter()) {
+            assert_eq!((w.at, &w.range, &w.drawing, w.indent), (f.at, &f.range, &f.drawing, f.indent));
+        }
+        // Cursor move inside plain prose does not touch any sensitive range.
+        let prose_at = text.find("inside.").unwrap() + 2;
+        assert!(!touches_any(&win.sensitive, Some(&(prose_at..prose_at))));
+        let bold_at = text[byte_range.start..byte_range.end].find("\\textbf").unwrap() + byte_range.start;
+        assert!(touches_any(&win.sensitive, Some(&(bold_at..bold_at))));
+        check_window(&text, None, visible);
     }
 }

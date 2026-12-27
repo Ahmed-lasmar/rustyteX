@@ -60,17 +60,20 @@ pub struct Heading {
     pub line: usize,
 }
 
-const HEADINGS: [(&str, u8); 6] = [("part", 0), ("chapter", 1), ("section", 2), ("subsection", 3), ("subsubsection", 4), ("frametitle", 3)];
-
 /// The text without its comment.
 fn code(line: &str) -> &str {
-    let mut escaped = false;
-    for (i, c) in line.char_indices() {
-        match c {
-            '%' if !escaped => return &line[..i],
-            '\\' => escaped = !escaped,
-            _ => escaped = false,
+    let bytes = line.as_bytes();
+    let mut from = 0;
+    while let Some(rel) = bytes[from..].iter().position(|&b| b == b'%') {
+        let pos = from + rel;
+        let mut slashes = 0;
+        while pos > slashes && bytes[pos - 1 - slashes] == b'\\' {
+            slashes += 1;
         }
+        if slashes % 2 == 0 {
+            return &line[..pos];
+        }
+        from = pos + 1;
     }
     line
 }
@@ -253,23 +256,33 @@ pub fn scan(text: &str, bibliography: bool) -> FileInfo {
             continue;
         }
         let line = code(line);
+        let bytes = line.as_bytes();
+        let mut at = 0;
         let mut done = 0;
-        for (at, _) in line.match_indices('\\') {
-            if at < done {
+        while let Some(rel) = bytes[at..].iter().position(|&b| b == b'\\') {
+            let pos = at + rel;
+            at = pos + 1;
+            if pos < done {
                 continue;
             }
-            let rest = &line[at + 1..];
+            let rest = &line[pos + 1..];
             let len = rest.bytes().take_while(u8::is_ascii_alphabetic).count();
             let (name, rest) = rest.split_at(len);
-            if let Some((_, level)) = HEADINGS.iter().find(|(h, _)| *h == name) {
-                // A title may continue on the next line; show what is on this one.
-                let title = argument(rest).or_else(|| rest.trim_start_matches('*').strip_prefix('{').map(shortened));
-                if let Some(title) = title {
-                    info.entries.push(Entry::Heading(*level, plain(title), number + 1));
-                }
-                continue;
-            }
             match name {
+                "part" | "chapter" | "section" | "subsection" | "subsubsection" | "frametitle" => {
+                    let level = match name {
+                        "part" => 0,
+                        "chapter" => 1,
+                        "section" => 2,
+                        "subsection" | "frametitle" => 3,
+                        _ => 4,
+                    };
+                    // A title may continue on the next line; show what is on this one.
+                    let title = argument(rest).or_else(|| rest.trim_start_matches('*').strip_prefix('{').map(shortened));
+                    if let Some(title) = title {
+                        info.entries.push(Entry::Heading(level, plain(title), number + 1));
+                    }
+                }
                 "input" | "include" | "subfile" | "subfileinclude" | "includestandalone" => {
                     // TeX also understands `\input file`.
                     let word = || rest.starts_with(' ').then(|| rest.split_whitespace().next()).flatten().filter(|_| name == "input");
@@ -302,7 +315,7 @@ pub fn scan(text: &str, bibliography: bool) -> FileInfo {
                     }
                     _ => {}
                 },
-                "verb" | "lstinline" => done = literal(line, at).map_or(0, |literal| literal.end),
+                "verb" | "lstinline" => done = literal(line, pos).map_or(0, |literal| literal.end),
                 "label" => info.labels.extend(argument(rest).map(str::to_owned)),
                 "bibitem" => info.cites.extend(argument(rest).map(|key| (key.to_owned(), String::new()))),
                 "newcommand" | "renewcommand" | "DeclareMathOperator" | "newcommandx" | "NewDocumentCommand" => {

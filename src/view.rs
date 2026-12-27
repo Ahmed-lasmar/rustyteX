@@ -345,10 +345,11 @@ impl App {
                 }
                 ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                     ui.spacing_mut().item_spacing.x = 18.0;
-                    if let Some(project) = self.project.as_ref().filter(|p| p.active.is_some()) {
+                    if self.project.as_ref().is_some_and(|p| p.active.is_some()) {
                         let (line, column) = self.cursor;
+                        let words = self.word_count(ui);
                         ui.label(small(t!("Line {line}, column {column}", line, column), p.muted));
-                        ui.label(small(t!("{count} words", count = project.buffer.split_whitespace().count()), p.muted));
+                        ui.label(small(t!("{count} words", count = words), p.muted));
                     }
                 });
             });

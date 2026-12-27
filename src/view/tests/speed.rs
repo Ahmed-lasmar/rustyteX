@@ -32,7 +32,9 @@ impl Window {
         self.time += 1.0 / 60.0;
         let screen_rect = Some(egui::Rect::from_min_size(pos2(0.0, 0.0), vec2(1380.0, 880.0)));
         let input = egui::RawInput { screen_rect, events, time: Some(self.time), ..Default::default() };
-        self.ctx.run_ui(input, |ui| self.app.update(ui))
+        let mut output = self.ctx.run_ui(input, |ui| self.app.update(ui));
+        output.textures_delta.clear();
+        output
     }
 
     fn time(&mut self, events: Vec<Event>) -> Duration {
@@ -95,6 +97,52 @@ fn long_files_have_colors_after_a_jump() {
             let colors = visible_colors(&window.draw(Vec::new()));
             assert!(colors != plain && colors.contains(&p.command), "frame {frame} after going to line {line}");
         }
+        assert_eq!(window.app.cursor.0, line);
+    }
+}
+
+fn has_hidden_visible_markup(output: &FullOutput) -> bool {
+    for shape in &output.shapes {
+        let Shape::Text(text) = &shape.shape else {
+            continue;
+        };
+        if !text.galley.text().starts_with("\\documentclass") {
+            continue;
+        }
+        let galley = &text.galley;
+        let visible_rows: Vec<_> =
+            galley.rows.iter().filter(|row| shape.clip_rect.y_range().contains(text.pos.y + row.pos.y + 5.0)).collect();
+        if visible_rows.iter().any(|row| row.glyphs.iter().any(|g| g.font_height < 1.0)) {
+            return true;
+        }
+    }
+    false
+}
+
+#[test]
+fn long_files_work_in_the_visual_editor_after_a_jump() {
+    let mut window = Window::open(&document(3000).0);
+    window.app.cfg.visual = true;
+    let p = theme::palette(window.app.cfg.dark);
+    for line in [5, 1500, 2990, 700, 760] {
+        window.app.goto = Some(editor::Goto::Line(line));
+        for frame in 0..30 {
+            let output = window.draw(Vec::new());
+            let colors = visible_colors(&output);
+            let settled = output.platform_output.request_discard_reasons.is_empty();
+            if frame == 29 {
+                assert!(settled, "frame {frame} at line {line} should have settled");
+            }
+            if (settled && !colors.is_empty()) || frame == 29 {
+                assert!(has_hidden_visible_markup(&output), "frame {frame} at line {line} should hide markup");
+                assert!(!colors.contains(&p.command), "frame {frame} at line {line} should not show raw commands");
+            }
+        }
+        assert_eq!(window.app.cursor.0, line);
+        let before = window.app.project.as_ref().unwrap().buffer.len();
+        window.draw(vec![Event::Text("z".into())]);
+        window.draw(Vec::new());
+        assert_eq!(window.app.project.as_ref().unwrap().buffer.len(), before + 1);
         assert_eq!(window.app.cursor.0, line);
     }
 }
