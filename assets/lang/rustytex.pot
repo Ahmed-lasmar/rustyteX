@@ -726,7 +726,7 @@ msgstr ""
 msgid "Cut"
 msgstr ""
 
-#: src/editor.rs src/report.rs src/share.rs src/view/problems.rs
+#: src/editor.rs src/preview.rs src/report.rs src/share.rs src/view/problems.rs
 msgid "Copy"
 msgstr ""
 
