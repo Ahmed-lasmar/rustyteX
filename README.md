@@ -342,13 +342,46 @@ Please report security problems [privately](SECURITY.md).
 
 ## Thank you
 
-These people made rustyteX better with their code:
+<div align="center">
 
-- [@noalibi99](https://github.com/noalibi99): Typst documents
-- [@Ahmed-lasmar](https://github.com/Ahmed-lasmar): faster writing in long files
-- [@Achraf-Rejouan](https://github.com/Achraf-Rejouan): safer shared projects, and a fix in the tests
+These people made rustyteX better with their code.
 
-[You can be next](CONTRIBUTING.md).
+<table>
+<tr>
+<td align="center" valign="top" width="25%">
+<a href="https://github.com/Ahmed-lasmar"><img src="https://github.com/Ahmed-lasmar.png?size=320" width="160" height="160" alt="Profile picture of Ahmed-lasmar"></a>
+<br><br>
+<a href="https://github.com/Ahmed-lasmar"><b>@Ahmed-lasmar</b></a>
+<br>
+GitLab support and<br>faster writing in long files
+</td>
+<td align="center" valign="top" width="25%">
+<a href="https://github.com/noalibi99"><img src="https://github.com/noalibi99.png?size=320" width="160" height="160" alt="Profile picture of noalibi99"></a>
+<br><br>
+<a href="https://github.com/noalibi99"><b>@noalibi99</b></a>
+<br>
+Typst documents
+</td>
+<td align="center" valign="top" width="25%">
+<a href="https://github.com/Achraf-Rejouan"><img src="https://github.com/Achraf-Rejouan.png?size=320" width="160" height="160" alt="Profile picture of Achraf-Rejouan"></a>
+<br><br>
+<a href="https://github.com/Achraf-Rejouan"><b>@Achraf-Rejouan</b></a>
+<br>
+Safer shared projects<br>and a fix in the tests
+</td>
+<td align="center" valign="top" width="25%">
+<a href="https://github.com/rayen2005abid"><img src="https://github.com/rayen2005abid.png?size=320" width="160" height="160" alt="Profile picture of rayen2005abid"></a>
+<br><br>
+<a href="https://github.com/rayen2005abid"><b>@rayen2005abid</b></a>
+<br>
+Links in Typst files
+</td>
+</tr>
+</table>
+
+<a href="CONTRIBUTING.md"><b>You can be next</b></a>
+
+</div>
 
 ## License
 
