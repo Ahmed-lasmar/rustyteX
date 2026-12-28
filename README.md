@@ -156,7 +156,7 @@ You can also write [Typst](https://typst.app) documents (`.typ`). Typst is not i
 - **Live preview:** the PDF follows shortly after you stop typing
 - **Missing LaTeX packages** are installed with one click
 - **Citations and references** with BibTeX or Biber, resolved automatically
-- **GitHub sync:** commit, push and pull without leaving the app
+- **GitHub and GitLab sync:** commit, push and pull without leaving the app
 - **Find and replace** in a file or in the whole project
 - **Spell checking** in English and French
 - **In English and French:** the app and the Windows installer speak the language of the computer.
@@ -273,7 +273,7 @@ contains `xelatex`.
 <br>
 
 Your documents are ordinary files on your computer. They leave it only if you share a project or
-sync it with GitHub.
+sync it with GitHub or GitLab.
 
 At startup, rustyteX asks GitHub for the latest version number and nothing else. To turn this off,
 open *Help > About rustyteX* and untick *Check for updates at startup*.
@@ -305,7 +305,7 @@ uses the internet only for this:
 
 - When it starts, it asks GitHub for the number of the newest version. To switch that off, clear
   *Check for updates at startup* under *Help > About rustyteX*.
-- When you click on it: installing a LaTeX package, saving to GitHub, sharing a project, and pages
+- When you click on it: installing a LaTeX package, saving to GitHub or GitLab, sharing a project, and pages
   that open in your browser. A report of a problem is only sent if you send it there yourself.
 - When compiling a Typst document that imports third-party packages (such as `@preview/...`),
   Typst downloads those packages from the Typst package registry (`packages.typst.org`) and caches

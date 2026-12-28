@@ -516,6 +516,10 @@ msgstr ""
 msgid "Sync with GitHub"
 msgstr ""
 
+#: src/commands.rs src/sync.rs
+msgid "Sync with GitLab"
+msgstr ""
+
 #: src/commands.rs src/tools.rs src/view.rs
 msgid "Save"
 msgstr ""
@@ -570,6 +574,10 @@ msgstr ""
 
 #: src/commands.rs src/sync.rs src/view/welcome.rs
 msgid "Clone from GitHub"
+msgstr ""
+
+#: src/commands.rs src/sync.rs src/view/welcome.rs
+msgid "Clone from GitLab"
 msgstr ""
 
 #: src/commands.rs src/report.rs
@@ -800,6 +808,10 @@ msgstr ""
 
 #: src/git.rs
 msgid "Enter an address such as https://github.com/name/project"
+msgstr ""
+
+#: src/git.rs
+msgid "Enter an address such as https://gitlab.com/name/project"
 msgstr ""
 
 #: src/git.rs
@@ -2001,7 +2013,27 @@ msgid "This file is damaged."
 msgstr ""
 
 #: src/sync.rs
+msgid "Pushed to GitHub"
+msgstr ""
+
+#: src/sync.rs
+msgid "Pushed to GitLab"
+msgstr ""
+
+#: src/sync.rs
+msgid "Up to date with GitHub"
+msgstr ""
+
+#: src/sync.rs
+msgid "Up to date with GitLab"
+msgstr ""
+
+#: src/sync.rs
 msgid "Syncing with GitHub needs the free program Git, which is not installed yet."
+msgstr ""
+
+#: src/sync.rs
+msgid "Syncing with GitLab needs the free program Git, which is not installed yet."
 msgstr ""
 
 #: src/sync.rs
@@ -2029,13 +2061,27 @@ msgid "Checking GitHub…"
 msgstr ""
 
 #: src/sync.rs
+msgid "Checking GitLab…"
+msgstr ""
+
+#: src/sync.rs
 msgid "GitHub: {count} file not committed"
 msgid_plural "GitHub: {count} files not committed"
 msgstr[0] ""
 msgstr[1] ""
 
 #: src/sync.rs
+msgid "GitLab: {count} file not committed"
+msgid_plural "GitLab: {count} files not committed"
+msgstr[0] ""
+msgstr[1] ""
+
+#: src/sync.rs
 msgid "GitHub: there are new changes to pull"
+msgstr ""
+
+#: src/sync.rs
+msgid "GitLab: there are new changes to pull"
 msgstr ""
 
 #: src/sync.rs
@@ -2045,7 +2091,17 @@ msgstr[0] ""
 msgstr[1] ""
 
 #: src/sync.rs
+msgid "GitLab: {count} commit not pushed"
+msgid_plural "GitLab: {count} commits not pushed"
+msgstr[0] ""
+msgstr[1] ""
+
+#: src/sync.rs
 msgid "GitHub: everything is saved"
+msgstr ""
+
+#: src/sync.rs
+msgid "GitLab: everything is saved"
 msgstr ""
 
 #: src/sync.rs
@@ -2058,6 +2114,10 @@ msgstr ""
 
 #: src/sync.rs
 msgid "Keep this project on GitHub to have a backup and to work on it with others."
+msgstr ""
+
+#: src/sync.rs
+msgid "Keep this project on GitLab to have a backup and to work on it with others."
 msgstr ""
 
 #: src/sync.rs
@@ -2117,12 +2177,20 @@ msgid "Your email"
 msgstr ""
 
 #: src/sync.rs
-msgid "Pushed to GitHub"
+msgid "Changes committed"
 msgstr ""
 
 #: src/sync.rs
-msgid "Changes committed"
-msgstr ""
+msgid "{count} new commit to pull from GitHub."
+msgid_plural "{count} new commits to pull from GitHub."
+msgstr[0] ""
+msgstr[1] ""
+
+#: src/sync.rs
+msgid "{count} new commit to pull from GitLab."
+msgid_plural "{count} new commits to pull from GitLab."
+msgstr[0] ""
+msgstr[1] ""
 
 #: src/sync.rs
 msgid "Saved only on this computer."
@@ -2133,18 +2201,20 @@ msgid "This branch is not on GitHub yet."
 msgstr ""
 
 #: src/sync.rs
+msgid "This branch is not on GitLab yet."
+msgstr ""
+
+#: src/sync.rs
 msgid "Up to date with GitHub."
+msgstr ""
+
+#: src/sync.rs
+msgid "Up to date with GitLab."
 msgstr ""
 
 #: src/sync.rs
 msgid "{count} commit not pushed yet."
 msgid_plural "{count} commits not pushed yet."
-msgstr[0] ""
-msgstr[1] ""
-
-#: src/sync.rs
-msgid "{count} new commit to pull from GitHub."
-msgid_plural "{count} new commits to pull from GitHub."
 msgstr[0] ""
 msgstr[1] ""
 
@@ -2200,10 +2270,6 @@ msgstr ""
 
 #: src/sync.rs
 msgid "Pulling…"
-msgstr ""
-
-#: src/sync.rs
-msgid "Up to date with GitHub"
 msgstr ""
 
 #: src/sync.rs
@@ -2659,6 +2725,10 @@ msgid "Clone from GitHub…"
 msgstr ""
 
 #: src/view.rs
+msgid "Clone from GitLab…"
+msgstr ""
+
+#: src/view.rs
 msgid "Export PDF…"
 msgstr ""
 
@@ -2668,6 +2738,10 @@ msgstr ""
 
 #: src/view.rs
 msgid "Sync with GitHub…"
+msgstr ""
+
+#: src/view.rs
+msgid "Sync with GitLab…"
 msgstr ""
 
 #: src/view.rs
