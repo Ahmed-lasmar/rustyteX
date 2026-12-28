@@ -408,6 +408,7 @@ impl App {
         self.project = Some(p);
         self.show_row = true;
         self.reset_document();
+        self.git.refresh = true;
 
         self.cfg.last_project = Some(dir.clone());
         recent_add(&mut self.cfg.recent, &dir);

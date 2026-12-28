@@ -66,7 +66,11 @@ impl App {
             add(t!("Export PDF"), "Ctrl+E", TopAction::ExportPdf);
             add(t!("Export project as ZIP"), "", TopAction::ExportZip);
             add(t!("Work together"), "", TopAction::Share);
-            add(t!("Sync with GitHub"), "", TopAction::Git);
+            let sync_label = match self.git_host() {
+                git::Host::GitHub => t!("Sync with GitHub"),
+                git::Host::GitLab => t!("Sync with GitLab"),
+            };
+            add(sync_label, "", TopAction::Git);
             add(t!("New file"), "Ctrl+N", TopAction::NewFile);
             add(t!("Save"), "Ctrl+S", TopAction::Save);
             add(t!("Close tab"), "Ctrl+W", TopAction::CloseTab);
@@ -83,7 +87,8 @@ impl App {
         add(t!("New project"), "", TopAction::NewProject);
         add(t!("Open folder"), "Ctrl+O", TopAction::OpenFolder);
         add(t!("Import ZIP"), "", TopAction::ImportZip);
-        add(t!("Clone from GitHub"), "", TopAction::Clone);
+        add(t!("Clone from GitHub"), "", TopAction::Clone(git::Host::GitHub));
+        add(t!("Clone from GitLab"), "", TopAction::Clone(git::Host::GitLab));
         add(t!("Report a problem"), "", TopAction::Report);
         add(t!("About rustyteX"), "", TopAction::About);
         if let Some(project) = &self.project {

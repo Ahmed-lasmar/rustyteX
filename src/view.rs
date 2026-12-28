@@ -161,7 +161,10 @@ impl App {
                                 action = Some(TopAction::ImportZip);
                             }
                             if menu_item(ui, t!("Clone from GitHub…"), "") {
-                                action = Some(TopAction::Clone);
+                                action = Some(TopAction::Clone(git::Host::GitHub));
+                            }
+                            if menu_item(ui, t!("Clone from GitLab…"), "") {
+                                action = Some(TopAction::Clone(git::Host::GitLab));
                             }
                             ui.separator();
                             if open && menu_item(ui, t!("Save"), "Ctrl+S") {
@@ -173,7 +176,11 @@ impl App {
                             if open && menu_item(ui, t!("Work together…"), "") {
                                 action = Some(TopAction::Share);
                             }
-                            if open && menu_item(ui, t!("Sync with GitHub…"), "") {
+                            let sync_label = match self.git_host() {
+                                git::Host::GitHub => t!("Sync with GitHub…"),
+                                git::Host::GitLab => t!("Sync with GitLab…"),
+                            };
+                            if open && menu_item(ui, sync_label, "") {
                                 action = Some(TopAction::Git);
                             }
                             if open && menu_item(ui, t!("Export project as ZIP…"), "") {

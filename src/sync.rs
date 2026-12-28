@@ -1,16 +1,17 @@
-// The window for saving a project to GitHub and getting changes from it.
+// The window for saving a project to GitHub or GitLab and getting changes from it.
 
 use std::sync::mpsc::{self, Receiver};
 
 use eframe::egui::{self, vec2, Margin, RichText, Sense, Stroke};
 
 use super::*;
-use crate::git::{self, State, Status};
+use crate::git::{self, Host, State, Status};
 use crate::theme::{icon, icon_font, primary_button, semibold};
 
 #[derive(Default)]
 pub struct GitPanel {
     state: Option<State>,
+    pub host: Host,
     /// Look at the folder again, because files may have changed.
     pub refresh: bool,
     looking: Option<Receiver<State>>,
@@ -29,6 +30,7 @@ pub struct GitPanel {
 }
 
 pub struct CloneForm {
+    host: Host,
     address: String,
     location: String,
     error: Option<String>,
@@ -40,9 +42,10 @@ pub struct CloneForm {
 }
 
 impl CloneForm {
-    pub fn new() -> Self {
+    pub fn new(host: Host) -> Self {
         let location = project::default_workspace().display().to_string();
         Self {
+            host,
             address: String::new(),
             location,
             error: None,
@@ -55,6 +58,27 @@ impl CloneForm {
     }
 }
 
+fn clone_title(host: Host) -> &'static str {
+    match host {
+        Host::GitHub => t!("Clone from GitHub"),
+        Host::GitLab => t!("Clone from GitLab"),
+    }
+}
+
+fn pushed_message(host: Host) -> &'static str {
+    match host {
+        Host::GitHub => t!("Pushed to GitHub"),
+        Host::GitLab => t!("Pushed to GitLab"),
+    }
+}
+
+fn up_to_date_message(host: Host) -> &'static str {
+    match host {
+        Host::GitHub => t!("Up to date with GitHub"),
+        Host::GitLab => t!("Up to date with GitLab"),
+    }
+}
+
 fn labeled(ui: &mut egui::Ui, label: &str, hint: &str, text: &mut String) -> egui::Response {
     let name = ui.label(RichText::new(label).weak()).id;
     let edit = egui::TextEdit::singleline(text).hint_text(hint).desired_width(f32::INFINITY);
@@ -64,8 +88,12 @@ fn labeled(ui: &mut egui::Ui, label: &str, hint: &str, text: &mut String) -> egu
 }
 
 /// Explains how to get Git. Returns whether the user wants to install it from here.
-fn get_git(ui: &mut egui::Ui, idle: bool) -> bool {
-    ui.label(t!("Syncing with GitHub needs the free program Git, which is not installed yet."));
+fn get_git(ui: &mut egui::Ui, idle: bool, host: Host) -> bool {
+    let text = match host {
+        Host::GitHub => t!("Syncing with GitHub needs the free program Git, which is not installed yet."),
+        Host::GitLab => t!("Syncing with GitLab needs the free program Git, which is not installed yet."),
+    };
+    ui.label(text);
     ui.add_space(10.0);
     if packages::has_system() {
         let install = primary_button(ui, idle, t!("Install Git")).clicked();
@@ -111,6 +139,15 @@ impl App {
         project.refresh();
     }
 
+    pub fn git_host(&self) -> Host {
+        if let Some(State::Ready(status)) = &self.git.state {
+            if let Some(host) = Host::from_remote(status.remote.as_deref()) {
+                return host;
+            }
+        }
+        self.git.host
+    }
+
     pub fn open_git(&mut self, ctx: &egui::Context) {
         if self.project.is_none() || !self.save_active() {
             return;
@@ -120,7 +157,11 @@ impl App {
         self.dialog = Dialog::Git;
         // Ask the server too, so the window can say whether there is something to pull.
         if matches!(&self.git.state, Some(State::Ready(s)) if s.remote.is_some()) {
-            self.git_work(ctx, t!("Checking GitHub…"), |folder| git::fetch(folder).map(|_| ""));
+            let checking = match self.git_host() {
+                Host::GitHub => t!("Checking GitHub…"),
+                Host::GitLab => t!("Checking GitLab…"),
+            };
+            self.git_work(ctx, checking, |folder| git::fetch(folder).map(|_| ""));
         }
     }
 
@@ -164,6 +205,11 @@ impl App {
         }
         if let Some(state) = self.git.looking.as_ref().and_then(|rx| rx.try_recv().ok()) {
             self.git.looking = None;
+            if let State::Ready(status) = &state {
+                if let Some(host) = Host::from_remote(status.remote.as_deref()) {
+                    self.git.host = host;
+                }
+            }
             self.git.state = Some(state);
         }
         // Tests set the state themselves.
@@ -185,14 +231,26 @@ impl App {
             Some(State::Ready(status)) => Some(status),
             _ => None,
         };
-        let label = match status {
-            Some(s) if !s.changes.is_empty() => {
+        let host = self.git_host();
+        let label = match (host, status) {
+            (Host::GitHub, Some(s)) if !s.changes.is_empty() => {
                 tn!("GitHub: {count} file not committed", "GitHub: {count} files not committed", s.changes.len())
             }
-            Some(s) if s.behind > 0 => t!("GitHub: there are new changes to pull").to_owned(),
-            Some(s) if s.ahead > 0 => tn!("GitHub: {count} commit not pushed", "GitHub: {count} commits not pushed", s.ahead),
-            Some(_) => t!("GitHub: everything is saved").to_owned(),
-            None => t!("Sync with GitHub").to_owned(),
+            (Host::GitLab, Some(s)) if !s.changes.is_empty() => {
+                tn!("GitLab: {count} file not committed", "GitLab: {count} files not committed", s.changes.len())
+            }
+            (Host::GitHub, Some(s)) if s.behind > 0 => t!("GitHub: there are new changes to pull").to_owned(),
+            (Host::GitLab, Some(s)) if s.behind > 0 => t!("GitLab: there are new changes to pull").to_owned(),
+            (Host::GitHub, Some(s)) if s.ahead > 0 => {
+                tn!("GitHub: {count} commit not pushed", "GitHub: {count} commits not pushed", s.ahead)
+            }
+            (Host::GitLab, Some(s)) if s.ahead > 0 => {
+                tn!("GitLab: {count} commit not pushed", "GitLab: {count} commits not pushed", s.ahead)
+            }
+            (Host::GitHub, Some(_)) => t!("GitHub: everything is saved").to_owned(),
+            (Host::GitLab, Some(_)) => t!("GitLab: everything is saved").to_owned(),
+            (Host::GitHub, None) => t!("Sync with GitHub").to_owned(),
+            (Host::GitLab, None) => t!("Sync with GitLab").to_owned(),
         };
         let news = status.is_some_and(|s| !s.changes.is_empty() || s.behind > 0 || s.ahead > 0);
         let response = theme::icon_button(ui, icon::BRANCH, &label, true);
@@ -206,14 +264,15 @@ impl App {
         let mut close = false;
         let state = self.git.state.clone();
         let response = theme::dialog(ctx, "Git").show(ctx, |ui| {
-            theme::dialog_title(ui, "GitHub", 460.0);
+            let host = self.git_host();
+            theme::dialog_title(ui, host.name(), 460.0);
             match state {
                 None => {
                     ui.add(egui::Spinner::new().size(16.0));
                 }
                 Some(State::NoGit) => {
                     let idle = self.git.working.is_none();
-                    if get_git(ui, idle) {
+                    if get_git(ui, idle, host) {
                         self.git_work(ui.ctx(), t!("Installing Git…"), |_| packages::install_git().map(|_| t!("Git is installed")));
                     }
                     // Continue by itself once Git is there.
@@ -250,19 +309,34 @@ impl App {
     /// Asks for the address of an empty repository.
     fn connect_form(&mut self, ui: &mut egui::Ui, new: bool) {
         let idle = self.git.working.is_none();
-        ui.label(t!("Keep this project on GitHub to have a backup and to work on it with others."));
+        ui.horizontal(|ui| {
+            ui.selectable_value(&mut self.git.host, Host::GitHub, "GitHub");
+            ui.selectable_value(&mut self.git.host, Host::GitLab, "GitLab");
+        });
+        ui.add_space(6.0);
+        let host = self.git.host;
+        let intro = match host {
+            Host::GitHub => t!("Keep this project on GitHub to have a backup and to work on it with others."),
+            Host::GitLab => t!("Keep this project on GitLab to have a backup and to work on it with others."),
+        };
+        ui.label(intro);
         ui.add_space(12.0);
         ui.label(semibold(t!("1. Create an empty repository")));
         ui.horizontal(|ui| {
             ui.spacing_mut().item_spacing.x = 4.0;
             ui.label(t!("Open"));
-            ui.hyperlink_to("github.com/new", "https://github.com/new");
+            let (label, url) = host.new_repo_link();
+            ui.hyperlink_to(label, url);
             ui.label(t!("and choose Private if only you should see it."));
         });
         ui.add_space(10.0);
         ui.label(semibold(t!("2. Paste its address here")));
         ui.add_space(2.0);
-        labeled(ui, t!("Address"), "https://github.com/name/project", &mut self.git.address);
+        if labeled(ui, t!("Address"), host.sample_address(), &mut self.git.address).changed() {
+            if let Some(detected) = Host::from_remote(Some(&self.git.address)) {
+                self.git.host = detected;
+            }
+        }
         if let Some(project) = self.project.as_ref() {
             let what = t!("Everything in the folder {folder} is uploaded.", folder = project::short_path(&project.root));
             ui.label(RichText::new(what).weak());
@@ -270,7 +344,9 @@ impl App {
         let identified = self.identity_fields(ui);
         ui.horizontal(|ui| {
             if primary_button(ui, idle && identified, t!("Connect and upload")).clicked() {
-                match git::check_address(&self.git.address) {
+                let host = Host::from_remote(Some(&self.git.address)).unwrap_or(self.git.host);
+                self.git.host = host;
+                match git::check_address_for(&self.git.address, host) {
                     Err(e) => self.git.error = Some(e),
                     Ok(address) => self.git_commit(ui.ctx(), t!("Uploading…"), new, Some(address), true, t!("First version").into()),
                 }
@@ -306,6 +382,7 @@ impl App {
             self.git.error = None;
             return;
         }
+        let host = self.git_host();
         let identity = self.git.ask_identity.then(|| (self.git.name.clone(), self.git.email.clone()));
         self.git.message.clear();
         self.git_work(ctx, step, move |folder| {
@@ -324,7 +401,7 @@ impl App {
             }
             if push {
                 git::push(folder)?;
-                return Ok(t!("Pushed to GitHub"));
+                return Ok(pushed_message(host));
             }
             Ok(t!("Changes committed"))
         });
@@ -346,15 +423,25 @@ impl App {
                 }
             }
         });
+        let host = self.git_host();
+        let new_commits = |count| match host {
+            Host::GitHub => tn!("{count} new commit to pull from GitHub.", "{count} new commits to pull from GitHub.", count),
+            Host::GitLab => tn!("{count} new commit to pull from GitLab.", "{count} new commits to pull from GitLab.", count),
+        };
         let server = match (status.ahead, status.behind) {
             _ if status.remote.is_none() => t!("Saved only on this computer.").to_owned(),
-            _ if !status.published => t!("This branch is not on GitHub yet.").to_owned(),
-            (0, 0) => t!("Up to date with GitHub.").to_owned(),
+            _ if !status.published => match host {
+                Host::GitHub => t!("This branch is not on GitHub yet.").to_owned(),
+                Host::GitLab => t!("This branch is not on GitLab yet.").to_owned(),
+            },
+            (0, 0) => match host {
+                Host::GitHub => t!("Up to date with GitHub.").to_owned(),
+                Host::GitLab => t!("Up to date with GitLab.").to_owned(),
+            },
             (own, 0) => tn!("{count} commit not pushed yet.", "{count} commits not pushed yet.", own),
-            (0, new) => tn!("{count} new commit to pull from GitHub.", "{count} new commits to pull from GitHub.", new),
+            (0, new) => new_commits(new),
             (own, new) => {
-                let new = tn!("{count} new commit to pull from GitHub.", "{count} new commits to pull from GitHub.", new);
-                format!("{new} {}", tn!("{count} commit not pushed yet.", "{count} commits not pushed yet.", own))
+                format!("{} {}", new_commits(new), tn!("{count} commit not pushed yet.", "{count} commits not pushed yet.", own))
             }
         };
         ui.label(RichText::new(server).color(p.muted));
@@ -402,14 +489,14 @@ impl App {
                     self.git_commit(ui.ctx(), t!("Saving…"), false, None, false, message.clone());
                 }
             } else if remote && (status.ahead > 0 || !status.published) && primary_button(ui, idle, t!("Push")).clicked() {
-                self.git_work(ui.ctx(), t!("Pushing…"), |folder| git::push(folder).map(|_| t!("Pushed to GitHub")));
+                self.git_work(ui.ctx(), t!("Pushing…"), move |folder| git::push(folder).map(|_| pushed_message(host)));
             }
             if status.merging {
                 if ui.add_enabled(idle, egui::Button::new(t!("Cancel pull"))).clicked() {
                     self.git_work(ui.ctx(), t!("Cancelling…"), |folder| git::cancel_merge(folder).map(|_| t!("Pull cancelled")));
                 }
             } else if remote && ui.add_enabled(idle, egui::Button::new(t!("Pull"))).clicked() {
-                self.git_work(ui.ctx(), t!("Pulling…"), |folder| git::pull(folder).map(|_| t!("Up to date with GitHub")));
+                self.git_work(ui.ctx(), t!("Pulling…"), move |folder| git::pull(folder).map(|_| up_to_date_message(host)));
             }
         });
         if conflict {
@@ -441,7 +528,10 @@ impl App {
             form.working = None;
             match result {
                 Ok(folder) => {
-                    self.open_project(folder, ctx, true);
+                    let host = Host::from_remote(Some(&form.address)).unwrap_or(form.host);
+                    if self.open_project(folder, ctx, true) {
+                        self.git.host = host;
+                    }
                     return false;
                 }
                 Err(e) => form.error = Some(e),
@@ -453,8 +543,8 @@ impl App {
             return self.clone_without_git(ctx, form);
         }
         theme::dialog(ctx, "Clone").show(ctx, |ui| {
-            theme::dialog_title(ui, t!("Clone from GitHub"), 460.0);
-            let address = labeled(ui, t!("Address"), "https://github.com/name/project", &mut form.address);
+            theme::dialog_title(ui, clone_title(form.host), 460.0);
+            let address = labeled(ui, t!("Address"), form.host.sample_address(), &mut form.address);
             if std::mem::take(&mut form.first) {
                 address.request_focus();
             }
@@ -476,7 +566,7 @@ impl App {
         });
         if start && form.working.is_none() {
             form.error = None;
-            match git::check_address(&form.address) {
+            match git::check_address_for(&form.address, form.host) {
                 Err(e) => form.error = Some(e),
                 Ok(address) => {
                     let folder = PathBuf::from(form.location.trim()).join(git::name_of(&address));
@@ -510,8 +600,8 @@ impl App {
         ctx.request_repaint_after(Duration::from_secs(2));
         let mut close = false;
         theme::dialog(ctx, "Clone").show(ctx, |ui| {
-            theme::dialog_title(ui, t!("Clone from GitHub"), 460.0);
-            if get_git(ui, form.installing.is_none()) {
+            theme::dialog_title(ui, clone_title(form.host), 460.0);
+            if get_git(ui, form.installing.is_none(), form.host) {
                 let (tx, rx) = mpsc::channel();
                 let ctx = ui.ctx().clone();
                 std::thread::spawn(move || {
@@ -533,5 +623,10 @@ impl App {
     #[cfg(test)]
     pub fn look_at_git(&mut self) {
         self.git.state = self.project.as_ref().map(|p| git::state(&p.root));
+        if let Some(State::Ready(status)) = &self.git.state {
+            if let Some(host) = Host::from_remote(status.remote.as_deref()) {
+                self.git.host = host;
+            }
+        }
     }
 }
