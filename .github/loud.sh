@@ -5,6 +5,10 @@ set -o pipefail
 log=$(mktemp)
 "$@" 2>&1 | tee "$log" && exit 0
 code=$?
-text=$(tail -c 16000 "$log" | tr -d '\r' | sed 's/%/%25/g' | awk '{printf "%s%%0A", $0}')
+# Only bash here: a fresh system may have neither sed nor awk.
+text=$(tail -c 16000 "$log")
+text=${text//$'\r'/}
+text=${text//\%/%25}
+text=${text//$'\n'/%0A}
 echo "::error title=$(basename "$1")::$text"
 exit $code
