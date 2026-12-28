@@ -349,6 +349,28 @@ fn runs(text: &str) -> Vec<(usize, Kind)> {
     out
 }
 
+/// Whether a bare link starts here, which Typst does not read as a comment.
+fn starts_link(b: &[u8]) -> bool {
+    b.starts_with(b"http://") || b.starts_with(b"https://")
+}
+
+/// The length of the link at the start of `b`. It may contain brackets that it also closes.
+fn link_len(b: &[u8]) -> usize {
+    let (mut round, mut square) = (0usize, 0usize);
+    for (i, &c) in b.iter().enumerate() {
+        match c {
+            b'(' => round += 1,
+            b'[' => square += 1,
+            b')' if round > 0 => round -= 1,
+            b']' if square > 0 => square -= 1,
+            b')' | b']' | b'"' | b'<' | b'>' => return i,
+            c if c.is_ascii_whitespace() => return i,
+            _ => {}
+        }
+    }
+    b.len()
+}
+
 /// Lightweight Typst syntax coloring over `emit_from..end` (where `end >= limit`).
 fn runs_typst_range(text: &str, limit: usize, emit_from: usize, out: &mut Vec<(usize, Kind)>) -> usize {
     let b = text.as_bytes();
@@ -367,6 +389,13 @@ fn runs_typst_range(text: &str, limit: usize, emit_from: usize, out: &mut Vec<(u
         }
     };
     while i < limit {
+        // Link: https://...
+        if starts_link(&b[i..]) {
+            let end = i + link_len(&b[i..]);
+            push(out, i, end, Kind::Argument);
+            i = end;
+            continue;
+        }
         // Line comment: // ...
         if b[i..].starts_with(b"//") {
             let end = b[i..].iter().position(|&c| c == b'\n').map_or(b.len(), |n| i + n);
@@ -446,7 +475,11 @@ fn runs_typst_range(text: &str, limit: usize, emit_from: usize, out: &mut Vec<(u
         }
         let plain = b[i..]
             .iter()
-            .take_while(|&&c| !matches!(c, b'/' | b'\\' | b'$' | b'`' | b'#' | b'{' | b'}' | b'[' | b']' | b'(' | b')' | b'\n' | b'='))
+            .enumerate()
+            .take_while(|&(n, &c)| {
+                !matches!(c, b'/' | b'\\' | b'$' | b'`' | b'#' | b'{' | b'}' | b'[' | b']' | b'(' | b')' | b'\n' | b'=')
+                    && !(c == b'h' && starts_link(&b[i + n..]))
+            })
             .count();
         let step = if plain > 0 { plain } else { text[i..].chars().next().map_or(1, char::len_utf8) };
         push(out, i, i + step, Kind::Text);
@@ -879,5 +912,13 @@ mod tests {
         for at in lines(&typst, &(10..30)).step_by(3) {
             assert_eq!(color(&job, at), color(&full, at), "typst color mismatch at byte {at}");
         }
+    }
+
+    #[test]
+    fn typst_links_are_not_comments() {
+        let text = "See https://typst.app/docs and #link(\"https://a.b/c\")[here] // note";
+        let prose: String = Cache::default().prose_syntax(text, Syntax::Typst, &(0..text.len())).into_iter().map(|r| &text[r]).collect();
+        assert!(prose.contains(" and ") && prose.contains("here"), "{prose}");
+        assert!(!prose.contains("typst.app") && !prose.contains("note"), "{prose}");
     }
 }
