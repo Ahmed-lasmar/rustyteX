@@ -25,6 +25,7 @@ mod math;
 mod packages;
 mod pdf;
 mod pictures;
+mod placement;
 mod preamble;
 mod preview;
 mod project;
@@ -58,7 +59,9 @@ use commands::CommandPalette;
 use compile::{compile_in, find_texbin, tex_version, CompileResult};
 use latex::Heading;
 use pdf::{Document, PageInfo, RenderKey};
-use project::{create_project, ensure_welcome, is_tex, is_text, list_tree, load_config, recent_add, save_config, Config, TreeItem};
+#[cfg(test)]
+use project::create_project;
+use project::{ensure_welcome, is_tex, is_text, list_tree, load_config, recent_add, save_config, Config, TreeItem};
 use spell::{Language, Speller};
 use synctex::SyncTex;
 use tools::Tool;

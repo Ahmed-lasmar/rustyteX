@@ -2,7 +2,9 @@
 
 use crate::latex::{self, FileInfo};
 use crate::spell::Language;
-use crate::templates::{self, Template};
+use crate::templates;
+#[cfg(test)]
+use crate::templates::Template;
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -44,6 +46,10 @@ pub struct Config {
     pub spelling: Language,
     /// Of the app. Empty for the one of the computer.
     pub language: String,
+    /// Remembered default parent folder for new, cloned, imported, and shared projects.
+    pub workspace: Option<PathBuf>,
+    /// Recently used parent folders for quick selection in placement dialogs.
+    pub recent_workspaces: Vec<PathBuf>,
 }
 
 impl Default for Config {
@@ -60,6 +66,8 @@ impl Default for Config {
             relay: String::new(),
             spelling: Language::Auto,
             language: String::new(),
+            workspace: None,
+            recent_workspaces: Vec::new(),
         }
     }
 }
@@ -83,6 +91,8 @@ const NAME: &str = "name=";
 const RELAY: &str = "relay=";
 const SPELLING: &str = "spelling=";
 const LANGUAGE: &str = "language=";
+const WORKSPACE: &str = "workspace=";
+const RECENT_WORKSPACES: &str = "recent-workspaces=";
 
 pub fn config_path() -> Option<PathBuf> {
     if cfg!(windows) {
@@ -127,6 +137,9 @@ pub fn load_config() -> Config {
     cfg.name = setting(NAME);
     cfg.relay = setting(RELAY);
     cfg.language = setting(LANGUAGE);
+    let workspace = setting(WORKSPACE);
+    cfg.workspace = (!workspace.is_empty()).then(|| PathBuf::from(workspace));
+    cfg.recent_workspaces = setting(RECENT_WORKSPACES).split('|').map(str::trim).filter(|s| !s.is_empty()).map(PathBuf::from).collect();
     let language = text.lines().find_map(|l| Language::from_code(l.trim().strip_prefix(SPELLING)?));
     cfg.spelling = language.unwrap_or(cfg.spelling);
     let mut projs: Vec<PathBuf> = lines
@@ -141,6 +154,8 @@ pub fn load_config() -> Config {
                 && !l.starts_with(RELAY)
                 && !l.starts_with(SPELLING)
                 && !l.starts_with(LANGUAGE)
+                && !l.starts_with(WORKSPACE)
+                && !l.starts_with(RECENT_WORKSPACES)
         })
         .map(PathBuf::from)
         .collect();
@@ -204,6 +219,24 @@ pub fn save_config(cfg: &Config) {
     if !cfg.language.is_empty() {
         out.push_str(&format!("{LANGUAGE}{}\n", cfg.language));
     }
+    if let Some(ws) = &cfg.workspace {
+        let text = ws.to_string_lossy().replace(['\r', '\n'], "");
+        if !text.is_empty() {
+            out.push_str(&format!("{WORKSPACE}{text}\n"));
+        }
+    }
+    if !cfg.recent_workspaces.is_empty() {
+        let list: Vec<String> = cfg
+            .recent_workspaces
+            .iter()
+            .map(|p| p.to_string_lossy().replace(['\r', '\n', '|'], ""))
+            .filter(|s| !s.is_empty())
+            .take(6)
+            .collect();
+        if !list.is_empty() {
+            out.push_str(&format!("{RECENT_WORKSPACES}{}\n", list.join("|")));
+        }
+    }
     let _ = crate::store::write(&path, out.as_bytes());
 }
 
@@ -213,6 +246,55 @@ pub fn default_workspace() -> PathBuf {
     let usual = home.as_ref().map(|home| home.join("Documents"));
     let folder = documents_folder(home.as_deref()).into_iter().chain(usual).find(|folder| folder.is_dir());
     folder.or(home).unwrap_or_else(std::env::temp_dir).join("rustyteX")
+}
+
+/// The active workspace: the user's remembered parent folder, or `default_workspace()`.
+pub fn active_workspace(cfg: &Config) -> PathBuf {
+    cfg.workspace.as_ref().filter(|p| !p.as_os_str().is_empty()).cloned().unwrap_or_else(default_workspace)
+}
+
+/// Records `dir` as the active default parent folder and places it at the top of `recent_workspaces`.
+pub fn remember_workspace(cfg: &mut Config, dir: &Path) {
+    if dir.as_os_str().is_empty() {
+        return;
+    }
+    cfg.workspace = Some(dir.to_path_buf());
+    cfg.recent_workspaces.retain(|p| p != dir);
+    cfg.recent_workspaces.insert(0, dir.to_path_buf());
+    cfg.recent_workspaces.truncate(6);
+    save_config(cfg);
+}
+
+/// The user's Downloads folder, falling back to `default_workspace()`.
+pub fn downloads_folder() -> PathBuf {
+    let home = std::env::var_os(if cfg!(windows) { "USERPROFILE" } else { "HOME" }).map(PathBuf::from);
+    if let Some(h) = &home {
+        for name in ["Downloads", "Téléchargements"] {
+            let p = h.join(name);
+            if p.is_dir() {
+                return p;
+            }
+        }
+    }
+    home.unwrap_or_else(default_workspace)
+}
+
+/// Whether `path` exists as a directory and contains no entries.
+pub fn folder_is_empty(path: &Path) -> bool {
+    path.is_dir() && fs::read_dir(path).is_ok_and(|mut d| d.next().is_none())
+}
+
+/// Finds the first `<name>-2`, `<name>-3`, ... that does not exist or is an empty folder.
+pub fn suggested_unique_name(parent: &Path, name: &str) -> String {
+    let base = name.trim();
+    for n in 2.. {
+        let candidate = format!("{base}-{n}");
+        let path = parent.join(&candidate);
+        if !path.exists() || folder_is_empty(&path) {
+            return candidate;
+        }
+    }
+    format!("{base}-2")
 }
 
 /// The folder for documents may be on another disk or, very often, inside OneDrive.
@@ -311,6 +393,7 @@ pub fn is_device(name: &str) -> bool {
     numbered || ["con", "prn", "aux", "nul"].contains(&stem.as_str())
 }
 
+#[cfg(test)]
 pub fn create_project(parent: &Path, name: &str, template: &Template) -> Result<PathBuf, String> {
     let name = sanitize_project_name(name)?;
     let dir = parent.join(&name);

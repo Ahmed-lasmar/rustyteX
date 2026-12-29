@@ -69,8 +69,11 @@ impl App {
             let sync_label = match self.git_host() {
                 git::Host::GitHub => t!("Sync with GitHub"),
                 git::Host::GitLab => t!("Sync with GitLab"),
+                git::Host::Overleaf => t!("Sync with Overleaf"),
+                git::Host::Generic => t!("Sync with Git"),
             };
             add(sync_label, "", TopAction::Git);
+            add(t!("Open project folder"), "", TopAction::OpenProjectFolder);
             add(t!("New file"), "Ctrl+N", TopAction::NewFile);
             add(t!("Save"), "Ctrl+S", TopAction::Save);
             add(t!("Close tab"), "Ctrl+W", TopAction::CloseTab);
@@ -87,8 +90,7 @@ impl App {
         add(t!("New project"), "", TopAction::NewProject);
         add(t!("Open folder"), "Ctrl+O", TopAction::OpenFolder);
         add(t!("Import ZIP"), "", TopAction::ImportZip);
-        add(t!("Clone from GitHub"), "", TopAction::Clone(git::Host::GitHub));
-        add(t!("Clone from GitLab"), "", TopAction::Clone(git::Host::GitLab));
+        add(t!("Clone Git repository"), "", TopAction::Clone);
         add(t!("Check for updates"), "", TopAction::CheckUpdates);
         add(t!("Report a problem"), "", TopAction::Report);
         add(t!("About rustyteX"), "", TopAction::About);

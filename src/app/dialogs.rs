@@ -2,15 +2,30 @@
 
 use super::*;
 
+pub struct ImportZipForm {
+    pub zip_path: String,
+    pub placement: crate::placement::PlacementPicker,
+    pub error: Option<String>,
+}
+
+impl ImportZipForm {
+    pub fn new(cfg: &Config, initial_zip: Option<PathBuf>) -> Self {
+        let initial_name = initial_zip.as_deref().and_then(|p| p.file_stem()).and_then(|s| s.to_str()).unwrap_or("").trim().to_owned();
+        let zip_path = initial_zip.map(|p| p.display().to_string()).unwrap_or_default();
+        Self { zip_path, placement: crate::placement::PlacementPicker::new(cfg, &initial_name), error: None }
+    }
+}
+
 pub enum Dialog {
     None,
     NewProject {
         name: String,
-        location: String,
+        placement: crate::placement::PlacementPicker,
         gallery: view::Gallery,
         error: Option<String>,
         first: bool,
     },
+    ImportZip(ImportZipForm),
     NewFile {
         name: String,
         error: Option<String>,
@@ -76,57 +91,149 @@ impl App {
                     self.dialog = Dialog::ReplaceAll;
                 }
             }
-            Dialog::NewProject { name, location, gallery, error, first } => {
+            Dialog::NewProject { name, placement, gallery, error, first } => {
                 let mut keep = true;
                 let mut create = false;
-                theme::dialog(ctx, "New project").show(ctx, |ui| {
+                let response = theme::dialog(ctx, "New project").show(ctx, |ui| {
                     let screen = ctx.content_rect().size();
-                    theme::dialog_title(ui, t!("New project"), (screen.x - 80.0).min(700.0));
-                    if let Err(e) = gallery.show(ui, (screen.y - 380.0).clamp(150.0, 380.0)) {
+                    if theme::dialog_header(ui, t!("New project"), (screen.x - 80.0).min(700.0)) {
+                        keep = false;
+                    }
+                    if let Err(e) = gallery.show(ui, (screen.y - 430.0).clamp(140.0, 340.0)) {
                         *error = Some(e);
                     }
                     ui.add_space(10.0);
                     let label = ui.label(RichText::new(t!("Project name")).weak()).id;
-                    let resp =
-                        ui.add(egui::TextEdit::singleline(name).hint_text(t!("My thesis")).desired_width(f32::INFINITY)).labelled_by(label);
+                    let resp = ui
+                        .add(
+                            egui::TextEdit::singleline(name)
+                                .hint_text(t!("My thesis"))
+                                .margin(egui::Margin::symmetric(10, 7))
+                                .desired_width(f32::INFINITY),
+                        )
+                        .labelled_by(label);
                     if *first {
                         resp.request_focus();
                         *first = false;
                     }
+                    if resp.changed() {
+                        placement.set_auto_name(name);
+                    }
                     ui.add_space(8.0);
-                    let label = ui.label(RichText::new(t!("Location")).weak()).id;
-                    ui.horizontal(|ui| {
-                        ui.add(egui::TextEdit::singleline(location).desired_width(ui.available_width() - 90.0)).labelled_by(label);
-                        if ui.button(t!("Browse…")).clicked() {
-                            let start = PathBuf::from(location.trim());
-                            if let Some(dir) = rfd::FileDialog::new()
-                                .set_title(t!("Choose parent folder"))
-                                .set_directory(if start.is_dir() { start } else { project::default_workspace() })
-                                .pick_folder()
-                            {
-                                *location = dir.display().to_string();
-                            }
-                        }
-                    });
+                    placement.show(ui, &self.cfg, t!("Location (parent folder)"), t!("Folder name"), t!("my-thesis"), "new_project");
                     if let Some(err) = error {
                         ui.add_space(8.0);
                         ui.label(RichText::new(err.as_str()).color(ui.visuals().error_fg_color));
                     }
                     ui.add_space(14.0);
                     let (enter, escape) = ui.input(|i| (i.key_pressed(egui::Key::Enter), i.key_pressed(egui::Key::Escape)));
+                    let can_create = !name.trim().is_empty() && placement.can_submit();
                     theme::dialog_buttons(ui, |ui| {
-                        create = theme::primary_button(ui, true, t!("Create project")).clicked() || enter;
-                        keep = !(ui.button(t!("Cancel")).clicked() || escape);
+                        create = theme::primary_button(ui, can_create, t!("Create project")).clicked() || (enter && can_create);
+                        keep &= !(ui.button(t!("Cancel")).clicked() || escape);
                     });
                 });
+                if response.should_close() {
+                    keep = false;
+                }
                 if create {
-                    let parent = PathBuf::from(location.trim());
-                    match create_project(&parent, name, gallery.chosen()) {
+                    let target = placement.target_path();
+                    let title = name.trim();
+                    let parent = placement.parent_for_memory();
+                    let leaf = target.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+                    let result = if target.exists() && !project::folder_is_empty(&target) {
+                        Err(t!("Folder already exists and is not empty: {folder}", folder = target.display()))
+                    } else if let Some(problem) = project::wrong_name(&leaf) {
+                        Err(problem)
+                    } else {
+                        gallery.chosen().create(&target, title).map(|()| target)
+                    };
+                    match result {
                         Ok(dir) => {
                             keep = false;
+                            project::remember_workspace(&mut self.cfg, &parent);
                             self.open_project(dir, ctx, true);
                         }
                         Err(e) => *error = Some(e),
+                    }
+                }
+                if keep {
+                    self.dialog = dlg;
+                }
+            }
+            Dialog::ImportZip(form) => {
+                let mut keep = true;
+                let mut start_import = false;
+                let response = theme::dialog(ctx, "Import ZIP").show(ctx, |ui| {
+                    if theme::dialog_header(ui, t!("Import ZIP"), 500.0) {
+                        keep = false;
+                    }
+                    let label = ui.label(RichText::new(t!("ZIP archive")).weak()).id;
+                    let browse_w = 96.0;
+                    let spacing = ui.spacing().item_spacing.x;
+                    let input_w = (ui.available_width() - browse_w - spacing).max(160.0);
+                    ui.horizontal(|ui| {
+                        let resp = ui
+                            .add(
+                                egui::TextEdit::singleline(&mut form.zip_path)
+                                    .hint_text(t!("Choose a .zip file…"))
+                                    .margin(egui::Margin::symmetric(10, 7))
+                                    .font(egui::TextStyle::Monospace)
+                                    .desired_width(input_w),
+                            )
+                            .labelled_by(label);
+                        if resp.changed() {
+                            if let Some(stem) = Path::new(form.zip_path.trim()).file_stem().and_then(|s| s.to_str()) {
+                                form.placement.set_auto_name(stem);
+                            }
+                        }
+                        let btn = format!("{}  {}", theme::icon::FOLDER_OPEN, t!("Browse…"));
+                        if ui.add_sized([browse_w, 30.0], egui::Button::new(btn)).clicked() {
+                            let start = {
+                                let p = Path::new(form.zip_path.trim());
+                                p.parent().filter(|d| d.is_dir()).map(Path::to_path_buf).unwrap_or_else(project::downloads_folder)
+                            };
+                            if let Some(zip) = rfd::FileDialog::new()
+                                .set_title(t!("Import project ZIP"))
+                                .add_filter("ZIP archive", &["zip"])
+                                .set_directory(start)
+                                .pick_file()
+                            {
+                                if let Some(stem) = zip.file_stem().and_then(|s| s.to_str()) {
+                                    form.placement.set_auto_name(stem);
+                                }
+                                form.zip_path = zip.display().to_string();
+                                form.error = None;
+                            }
+                        }
+                    });
+                    ui.add_space(10.0);
+                    form.placement.show(ui, &self.cfg, t!("Location (parent folder)"), t!("Folder name"), "my-project", "import_zip");
+                    if let Some(err) = &form.error {
+                        ui.add_space(8.0);
+                        ui.label(RichText::new(err.as_str()).color(ui.visuals().error_fg_color));
+                    }
+                    ui.add_space(14.0);
+                    let zip_ok = !form.zip_path.trim().is_empty() && Path::new(form.zip_path.trim()).is_file();
+                    let can_import = zip_ok && form.placement.can_submit();
+                    theme::dialog_buttons(ui, |ui| {
+                        start_import = theme::primary_button(ui, can_import, t!("Import")).clicked();
+                        keep &= !ui.button(t!("Cancel")).clicked();
+                    });
+                });
+                if response.should_close() {
+                    keep = false;
+                }
+                if start_import {
+                    let zip = PathBuf::from(form.zip_path.trim());
+                    let target = form.placement.target_path();
+                    let parent = form.placement.parent_for_memory();
+                    if !zip.is_file() {
+                        form.error = Some(t!("Choose an existing ZIP archive.").to_owned());
+                    } else {
+                        keep = false;
+                        project::remember_workspace(&mut self.cfg, &parent);
+                        self.import_into(&zip, target, ctx);
                     }
                 }
                 if keep {
