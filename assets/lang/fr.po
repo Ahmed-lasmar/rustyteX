@@ -137,7 +137,7 @@ msgstr "« {query} » devient « {with} » dans {files} fichiers. Cette acti
 msgid "Replace all"
 msgstr "Tout remplacer"
 
-#: src/app/dialogs.rs src/report.rs src/sync.rs src/tools.rs
+#: src/app/dialogs.rs src/report.rs src/sync.rs src/tools.rs src/view/welcome.rs
 msgid "Cancel"
 msgstr "Annuler"
 
@@ -214,6 +214,38 @@ msgid "Check for updates at startup"
 msgstr "Rechercher les mises à jour au démarrage"
 
 #: src/app/dialogs.rs
+msgid "Checking for updates…"
+msgstr "Recherche de mises à jour…"
+
+#: src/app/dialogs.rs src/view/welcome.rs
+msgid "Downloading rustyteX {version}…"
+msgstr "Téléchargement de rustyteX {version}…"
+
+#: src/app/dialogs.rs src/view/welcome.rs
+msgid "Installing rustyteX {version}…"
+msgstr "Installation de rustyteX {version}…"
+
+#: src/app/dialogs.rs src/view/welcome.rs
+msgid "rustyteX {version} is available"
+msgstr "rustyteX {version} est disponible"
+
+#: src/app/dialogs.rs src/view/welcome.rs
+msgid "Update"
+msgstr "Mettre à jour"
+
+#: src/app/dialogs.rs src/view/welcome.rs
+msgid "Download"
+msgstr "Télécharger"
+
+#: src/app/dialogs.rs src/commands.rs src/view.rs
+msgid "Check for updates"
+msgstr "Rechercher des mises à jour"
+
+#: src/app.rs src/app/dialogs.rs
+msgid "You have the latest version."
+msgstr "Vous avez la dernière version."
+
+#: src/app/dialogs.rs
 msgid "Looking for the version…"
 msgstr "Recherche de la version…"
 
@@ -232,6 +264,18 @@ msgstr "Prêt"
 #: src/app.rs
 msgid "Could not open {name}: {reason}."
 msgstr "Impossible d’ouvrir {name} : {reason}."
+
+#: src/app.rs
+msgid "Save your file first, then try updating again."
+msgstr "Enregistrez d’abord votre fichier, puis réessayez la mise à jour."
+
+#: src/app.rs src/update.rs
+msgid "Update cancelled."
+msgstr "Mise à jour annulée."
+
+#: src/app.rs
+msgid "The update is ready, but your file could not be saved. Save it first and restart rustyteX."
+msgstr "La mise à jour est prête, mais votre fichier n’a pas pu être enregistré. Enregistrez-le d’abord puis redémarrez rustyteX."
 
 #: src/app.rs
 msgid "Another program also changed {name}. Its version is in {path}"
@@ -1587,7 +1631,7 @@ msgstr "Le gestionnaire de packages de TeX ne fonctionne pas."
 msgid "Install the package with the program you installed TeX with."
 msgstr "Installez le package avec le programme qui vous a servi à installer TeX."
 
-#: src/packages.rs
+#: src/packages.rs src/update.rs
 msgid "Nothing was installed, because the password was not entered."
 msgstr "Rien n’a été installé, car le mot de passe n’a pas été saisi."
 
@@ -2041,7 +2085,7 @@ msgstr "Pour synchroniser avec GitLab, il faut le programme gratuit Git, qui n�
 msgid "Install Git"
 msgstr "Installer Git"
 
-#: src/sync.rs
+#: src/sync.rs src/view/welcome.rs
 msgid "Your system may ask for your password."
 msgstr "Votre système peut demander votre mot de passe."
 
@@ -2553,7 +2597,7 @@ msgstr "Ce document a besoin de {name}"
 msgid "Installing…"
 msgstr "Installation…"
 
-#: src/tools.rs
+#: src/tools.rs src/view/welcome.rs
 msgid "Try again"
 msgstr "Réessayer"
 
@@ -2576,6 +2620,70 @@ msgstr "Il n’est pas encore installé. Installez-le avec le programme qui vous
 #: src/tools.rs
 msgid "{file} was installed, but TeX still does not find it."
 msgstr "{file} a été installé, mais TeX ne le trouve toujours pas."
+
+#: src/update.rs
+msgid "Could not check for updates. Check your internet connection and try again."
+msgstr "Impossible de rechercher les mises à jour. Vérifiez votre connexion Internet et réessayez."
+
+#: src/update.rs
+msgid "Could not read the downloaded update: {reason}."
+msgstr "Impossible de lire la mise à jour téléchargée : {reason}."
+
+#: src/update.rs
+msgid "The downloaded update was damaged. Try again."
+msgstr "La mise à jour téléchargée était endommagée. Réessayez."
+
+#: src/update.rs
+msgid "Could not prepare a folder for the update: {reason}."
+msgstr "Impossible de préparer un dossier pour la mise à jour : {reason}."
+
+#: src/update.rs
+msgid "Could not prepare a folder for the update."
+msgstr "Impossible de préparer un dossier pour la mise à jour."
+
+#: src/update.rs
+msgid "Could not download the update: {reason}."
+msgstr "Impossible de télécharger la mise à jour : {reason}."
+
+#: src/update.rs
+msgid "Could not download the checksums for this update. Try again or download it in your browser."
+msgstr "Impossible de télécharger les sommes de contrôle de cette mise à jour. Réessayez ou téléchargez-la dans votre navigateur."
+
+#: src/update.rs
+msgid "Could not verify this update because its checksum is missing. Download it in your browser."
+msgstr "Impossible de vérifier cette mise à jour, car sa somme de contrôle est absente. Téléchargez-la dans votre navigateur."
+
+#: src/update.rs
+msgid "Could not download the update. Check your internet connection and try again."
+msgstr "Impossible de télécharger la mise à jour. Vérifiez votre connexion Internet et réessayez."
+
+#: src/update.rs
+msgid "Could not download the update: {detail}."
+msgstr "Impossible de télécharger la mise à jour : {detail}."
+
+#: src/update.rs
+msgid "Download this update in your browser."
+msgstr "Téléchargez cette mise à jour dans votre navigateur."
+
+#: src/update.rs
+msgid "Could not install the update: {reason}."
+msgstr "Impossible d’installer la mise à jour : {reason}."
+
+#: src/update.rs
+msgid "Could not install the update. Download it in your browser instead."
+msgstr "Impossible d’installer la mise à jour. Téléchargez-la plutôt dans votre navigateur."
+
+#: src/update.rs
+msgid "Could not install the update: {detail}"
+msgstr "Impossible d’installer la mise à jour : {detail}"
+
+#: src/update.rs
+msgid "Could not start the installer: {reason}."
+msgstr "Impossible de lancer le programme d’installation : {reason}."
+
+#: src/update.rs
+msgid "The update is installed, but rustyteX could not restart: {reason}. Open it again manually."
+msgstr "La mise à jour est installée, mais rustyteX n’a pas pu redémarrer : {reason}. Ouvrez-le à nouveau manuellement."
 
 #: src/view/files.rs
 msgid "Files"
@@ -2658,20 +2766,12 @@ msgid "Write LaTeX and read the PDF, offline."
 msgstr "Écrivez en LaTeX et lisez le PDF, hors ligne."
 
 #: src/view/welcome.rs
-msgid "rustyteX {version} is available"
-msgstr "rustyteX {version} est disponible"
-
-#: src/view/welcome.rs
-msgid "You have {version}"
-msgstr "Vous avez la version {version}"
-
-#: src/view/welcome.rs
 msgid "Later"
 msgstr "Plus tard"
 
 #: src/view/welcome.rs
-msgid "Download"
-msgstr "Télécharger"
+msgid "You have {version}"
+msgstr "Vous avez la version {version}"
 
 #: src/view/welcome.rs
 msgid "Add your own"

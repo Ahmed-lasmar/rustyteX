@@ -89,6 +89,7 @@ impl App {
         add(t!("Import ZIP"), "", TopAction::ImportZip);
         add(t!("Clone from GitHub"), "", TopAction::Clone(git::Host::GitHub));
         add(t!("Clone from GitLab"), "", TopAction::Clone(git::Host::GitLab));
+        add(t!("Check for updates"), "", TopAction::CheckUpdates);
         add(t!("Report a problem"), "", TopAction::Report);
         add(t!("About rustyteX"), "", TopAction::About);
         if let Some(project) = &self.project {

@@ -77,8 +77,13 @@ pub struct App {
     pub toast: Option<(String, bool, Instant)>,
     pub show_about: bool,
     pub update_rx: Option<Receiver<Option<String>>>,
+    pub update_check_rx: Option<Receiver<Result<Option<String>, String>>>,
     pub update: Option<String>,
     pub show_update: bool,
+    pub update_status: update::Status,
+    pub update_job: Option<(Receiver<update::Event>, Arc<std::sync::atomic::AtomicBool>)>,
+    #[cfg(test)]
+    pub test_install_kind: Option<update::InstallKind>,
     /// Where the colors are between the light (0) and dark (1) theme.
     pub darkness: f32,
     pub show_files: bool,
@@ -177,8 +182,13 @@ impl App {
             toast: None,
             show_about: false,
             update_rx: None,
+            update_check_rx: None,
             update: None,
             show_update: false,
+            update_status: update::Status::Idle,
+            update_job: None,
+            #[cfg(test)]
+            test_install_kind: None,
             darkness,
             show_files: true,
             bottom_tab: BottomTab::Problems,
@@ -284,6 +294,14 @@ impl App {
         true
     }
 
+    pub fn effective_install_kind(&self) -> update::InstallKind {
+        #[cfg(test)]
+        if let Some(kind) = self.test_install_kind {
+            return kind;
+        }
+        update::install_kind()
+    }
+
     pub fn start_update_check(&mut self, ctx: &egui::Context) {
         let (tx, rx) = mpsc::channel();
         let ctx = ctx.clone();
@@ -292,6 +310,165 @@ impl App {
             ctx.request_repaint();
         });
         self.update_rx = Some(rx);
+    }
+
+    pub fn check_updates_manual(&mut self, ctx: &egui::Context) {
+        if self.update_check_rx.is_some()
+            || matches!(self.update_status, update::Status::Downloading { .. } | update::Status::Installing(_))
+        {
+            return;
+        }
+        self.update_status = update::Status::Checking;
+        let (tx, rx) = mpsc::channel();
+        let ctx = ctx.clone();
+        std::thread::spawn(move || {
+            let _ = tx.send(update::check_latest());
+            ctx.request_repaint();
+        });
+        self.update_check_rx = Some(rx);
+    }
+
+    pub fn start_update(&mut self, ctx: &egui::Context) {
+        if self.update_job.is_some() {
+            return;
+        }
+        let Some(version) = self.update.clone() else {
+            return;
+        };
+        let kind = self.effective_install_kind();
+        if !kind.supports_in_app() {
+            ctx.open_url(egui::OpenUrl::new_tab(update::RELEASES_URL));
+            return;
+        }
+        if !self.save_active() {
+            self.update_status =
+                update::Status::Failed { version, message: t!("Save your file first, then try updating again.").to_owned() };
+            self.show_update = true;
+            return;
+        }
+        let Some(exe) = update::original_exe().map(Path::to_path_buf) else {
+            ctx.open_url(egui::OpenUrl::new_tab(update::RELEASES_URL));
+            return;
+        };
+        let project = self.project.as_ref().map(|p| p.root.clone());
+        self.compile_stop.request();
+        self.show_update = true;
+        self.update_status = update::Status::Downloading { version: version.clone(), downloaded: 0, total: None };
+        let stop = Arc::new(std::sync::atomic::AtomicBool::new(false));
+        let stop_bg = stop.clone();
+        let (tx, rx) = mpsc::channel();
+        let ctx_bg = ctx.clone();
+        std::thread::spawn(move || {
+            update::run_update(&version, kind, &exe, project.as_deref(), &stop_bg, |event| {
+                let _ = tx.send(event);
+                ctx_bg.request_repaint();
+            });
+        });
+        self.update_job = Some((rx, stop));
+    }
+
+    pub fn cancel_update(&mut self) {
+        if let Some((_, stop)) = &self.update_job {
+            stop.store(true, std::sync::atomic::Ordering::Relaxed);
+        }
+    }
+
+    pub fn poll_update(&mut self, ctx: &egui::Context) {
+        if let Some(found) = self.update_rx.as_ref().and_then(|rx| rx.try_recv().ok()) {
+            self.update_rx = None;
+            if let Some(version) = found {
+                self.update = Some(version);
+                self.show_update = true;
+            }
+        }
+        if let Some(result) = self.update_check_rx.as_ref().and_then(|rx| rx.try_recv().ok()) {
+            self.update_check_rx = None;
+            match result {
+                Ok(Some(version)) => {
+                    self.update = Some(version);
+                    self.show_update = true;
+                    self.update_status = update::Status::Idle;
+                }
+                Ok(None) => {
+                    self.update = None;
+                    self.show_update = false;
+                    self.update_status = update::Status::UpToDate;
+                    if !self.show_about {
+                        self.toast(t!("You have the latest version."), false);
+                    }
+                }
+                Err(message) => {
+                    self.update_status = update::Status::CheckFailed(message.clone());
+                    if !self.show_about {
+                        self.toast(message, true);
+                    }
+                }
+            }
+        }
+        let mut finished = false;
+        let mut relaunch = None;
+        if let Some((rx, _)) = self.update_job.as_ref() {
+            while let Ok(event) = rx.try_recv() {
+                match event {
+                    update::Event::Progress { downloaded, total } => {
+                        if let Some(version) = self.update.clone() {
+                            self.update_status = update::Status::Downloading { version, downloaded, total };
+                        }
+                    }
+                    update::Event::Installing => {
+                        if let Some(version) = self.update.clone() {
+                            self.update_status = update::Status::Installing(version);
+                        }
+                    }
+                    update::Event::DoneRelaunch { kind } => {
+                        finished = true;
+                        relaunch = Some(kind);
+                    }
+                    update::Event::Failed(message) => {
+                        finished = true;
+                        if message == t!("Update cancelled.") {
+                            self.update_status = update::Status::Idle;
+                        } else if let Some(version) = self.update.clone() {
+                            self.update_status = update::Status::Failed { version, message };
+                            self.show_update = true;
+                        }
+                    }
+                }
+            }
+        }
+        if finished {
+            self.update_job = None;
+        }
+        if let Some(kind) = relaunch {
+            if !self.save_active() {
+                if let Some(version) = self.update.clone() {
+                    self.update_status = update::Status::Failed {
+                        version,
+                        message: t!("The update is ready, but your file could not be saved. Save it first and restart rustyteX.")
+                            .to_owned(),
+                    };
+                }
+                return;
+            }
+            save_config(&self.cfg);
+            self.compile_stop.request();
+            if matches!(kind, update::InstallKind::LinuxDeb | update::InstallKind::LinuxRpm | update::InstallKind::LinuxArch) {
+                if let Some(exe) = update::original_exe() {
+                    let project = self.project.as_ref().map(|p| p.root.as_path());
+                    if let Err(e) = update::spawn_relaunch(exe, project) {
+                        self.update_status = update::Status::Idle;
+                        self.show_update = false;
+                        self.toast(e, true);
+                        return;
+                    }
+                }
+            }
+            self.warned = true;
+            ctx.send_viewport_cmd(egui::ViewportCommand::Close);
+        }
+        if self.update_job.is_some() || self.update_check_rx.is_some() {
+            ctx.request_repaint_after(Duration::from_millis(100));
+        }
     }
 
     pub fn toast(&mut self, msg: impl Into<String>, err: bool) {
@@ -694,6 +871,7 @@ impl App {
         self.poll_compile(&ctx);
         self.update_busy(&ctx);
         self.update_packages(&ctx);
+        self.poll_update(&ctx);
         if let Some(pdf) = self.pdf.as_mut() {
             pdf.poll(&ctx);
         }

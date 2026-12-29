@@ -304,7 +304,8 @@ There is no account, no advertising and no tracking, and your documents stay on 
 uses the internet only for this:
 
 - When it starts, it asks GitHub for the number of the newest version. To switch that off, clear
-  *Check for updates at startup* under *Help > About rustyteX*.
+  *Check for updates at startup* under *Help > About rustyteX*. Updates are only downloaded and
+  installed when you click *Update*.
 - When you click on it: installing a LaTeX package, saving to GitHub or GitLab, sharing a project, and pages
   that open in your browser. A report of a problem is only sent if you send it there yourself.
 - When compiling a Typst document that imports third-party packages (such as `@preview/...`),

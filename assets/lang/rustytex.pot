@@ -136,7 +136,7 @@ msgstr ""
 msgid "Replace all"
 msgstr ""
 
-#: src/app/dialogs.rs src/report.rs src/sync.rs src/tools.rs
+#: src/app/dialogs.rs src/report.rs src/sync.rs src/tools.rs src/view/welcome.rs
 msgid "Cancel"
 msgstr ""
 
@@ -213,6 +213,38 @@ msgid "Check for updates at startup"
 msgstr ""
 
 #: src/app/dialogs.rs
+msgid "Checking for updates…"
+msgstr ""
+
+#: src/app/dialogs.rs src/view/welcome.rs
+msgid "Downloading rustyteX {version}…"
+msgstr ""
+
+#: src/app/dialogs.rs src/view/welcome.rs
+msgid "Installing rustyteX {version}…"
+msgstr ""
+
+#: src/app/dialogs.rs src/view/welcome.rs
+msgid "rustyteX {version} is available"
+msgstr ""
+
+#: src/app/dialogs.rs src/view/welcome.rs
+msgid "Update"
+msgstr ""
+
+#: src/app/dialogs.rs src/view/welcome.rs
+msgid "Download"
+msgstr ""
+
+#: src/app/dialogs.rs src/commands.rs src/view.rs
+msgid "Check for updates"
+msgstr ""
+
+#: src/app.rs src/app/dialogs.rs
+msgid "You have the latest version."
+msgstr ""
+
+#: src/app/dialogs.rs
 msgid "Looking for the version…"
 msgstr ""
 
@@ -230,6 +262,18 @@ msgstr ""
 
 #: src/app.rs
 msgid "Could not open {name}: {reason}."
+msgstr ""
+
+#: src/app.rs
+msgid "Save your file first, then try updating again."
+msgstr ""
+
+#: src/app.rs src/update.rs
+msgid "Update cancelled."
+msgstr ""
+
+#: src/app.rs
+msgid "The update is ready, but your file could not be saved. Save it first and restart rustyteX."
 msgstr ""
 
 #: src/app.rs
@@ -1586,7 +1630,7 @@ msgstr ""
 msgid "Install the package with the program you installed TeX with."
 msgstr ""
 
-#: src/packages.rs
+#: src/packages.rs src/update.rs
 msgid "Nothing was installed, because the password was not entered."
 msgstr ""
 
@@ -2040,7 +2084,7 @@ msgstr ""
 msgid "Install Git"
 msgstr ""
 
-#: src/sync.rs
+#: src/sync.rs src/view/welcome.rs
 msgid "Your system may ask for your password."
 msgstr ""
 
@@ -2552,7 +2596,7 @@ msgstr ""
 msgid "Installing…"
 msgstr ""
 
-#: src/tools.rs
+#: src/tools.rs src/view/welcome.rs
 msgid "Try again"
 msgstr ""
 
@@ -2574,6 +2618,70 @@ msgstr ""
 
 #: src/tools.rs
 msgid "{file} was installed, but TeX still does not find it."
+msgstr ""
+
+#: src/update.rs
+msgid "Could not check for updates. Check your internet connection and try again."
+msgstr ""
+
+#: src/update.rs
+msgid "Could not read the downloaded update: {reason}."
+msgstr ""
+
+#: src/update.rs
+msgid "The downloaded update was damaged. Try again."
+msgstr ""
+
+#: src/update.rs
+msgid "Could not prepare a folder for the update: {reason}."
+msgstr ""
+
+#: src/update.rs
+msgid "Could not prepare a folder for the update."
+msgstr ""
+
+#: src/update.rs
+msgid "Could not download the update: {reason}."
+msgstr ""
+
+#: src/update.rs
+msgid "Could not download the checksums for this update. Try again or download it in your browser."
+msgstr ""
+
+#: src/update.rs
+msgid "Could not verify this update because its checksum is missing. Download it in your browser."
+msgstr ""
+
+#: src/update.rs
+msgid "Could not download the update. Check your internet connection and try again."
+msgstr ""
+
+#: src/update.rs
+msgid "Could not download the update: {detail}."
+msgstr ""
+
+#: src/update.rs
+msgid "Download this update in your browser."
+msgstr ""
+
+#: src/update.rs
+msgid "Could not install the update: {reason}."
+msgstr ""
+
+#: src/update.rs
+msgid "Could not install the update. Download it in your browser instead."
+msgstr ""
+
+#: src/update.rs
+msgid "Could not install the update: {detail}"
+msgstr ""
+
+#: src/update.rs
+msgid "Could not start the installer: {reason}."
+msgstr ""
+
+#: src/update.rs
+msgid "The update is installed, but rustyteX could not restart: {reason}. Open it again manually."
 msgstr ""
 
 #: src/view/files.rs
@@ -2657,19 +2765,11 @@ msgid "Write LaTeX and read the PDF, offline."
 msgstr ""
 
 #: src/view/welcome.rs
-msgid "rustyteX {version} is available"
-msgstr ""
-
-#: src/view/welcome.rs
-msgid "You have {version}"
-msgstr ""
-
-#: src/view/welcome.rs
 msgid "Later"
 msgstr ""
 
 #: src/view/welcome.rs
-msgid "Download"
+msgid "You have {version}"
 msgstr ""
 
 #: src/view/welcome.rs

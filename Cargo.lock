@@ -2869,6 +2869,7 @@ dependencies = [
  "image",
  "operational-transform",
  "rfd",
+ "sha2",
  "snow",
  "spellbook",
  "windows-sys 0.101.0",

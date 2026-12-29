@@ -14,6 +14,7 @@ pub enum TopAction {
     Save,
     ExportPdf,
     About,
+    CheckUpdates,
     Report,
     Quit,
     Compile,
@@ -118,6 +119,7 @@ impl App {
             }
             TopAction::ExportPdf => self.export_pdf(),
             TopAction::About => self.show_about = true,
+            TopAction::CheckUpdates => self.check_updates_manual(ctx),
             TopAction::Report => self.open_report(),
             TopAction::Compile => {
                 self.start_compile(ctx);
