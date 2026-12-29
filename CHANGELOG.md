@@ -1,5 +1,13 @@
 # Changelog
 
+## 3.1.3
+
+### Changes from the community
+
+- Update rustyteX with one click: when a new version is out, click *Update* and it is downloaded, checked, installed and opened again. Portable copies keep the *Download* button. By [@Ahmed-lasmar](https://github.com/Ahmed-lasmar)
+- Clone projects from GitLab and sync with it, like with GitHub, by [@Ahmed-lasmar](https://github.com/Ahmed-lasmar)
+- In Typst files, a link no longer turns the rest of its line into a comment, by [@rayen2005abid](https://github.com/rayen2005abid)
+
 ## 3.1.2
 
 ### Changes from the community
