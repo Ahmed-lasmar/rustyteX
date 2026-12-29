@@ -118,19 +118,19 @@ fn main() {
     if let Some(folder) = std::env::current_exe().ok().as_deref().and_then(Path::parent) {
         let _ = std::env::set_current_dir(folder);
     }
-    let options = eframe::NativeOptions {
-        viewport: egui::ViewportBuilder::default()
-            .with_title("rustyteX")
-            // Lets Wayland desktops match the window to rustytex.desktop.
-            .with_app_id("rustytex")
-            .with_icon(
-                eframe::icon_data::from_png_bytes(include_bytes!("../packaging/rustytex.png")).expect("the bundled icon is a valid PNG"),
-            )
-            .with_inner_size([1380.0, 880.0])
-            .with_min_inner_size([1000.0, 640.0]),
-        centered: true,
-        ..Default::default()
-    };
+    let initial_size = cfg.window_size.map_or(DEFAULT_WINDOW_SIZE, |(w, h)| [w, h]);
+    let mut viewport = egui::ViewportBuilder::default()
+        .with_title("rustyteX")
+        // Lets Wayland desktops match the window to rustytex.desktop.
+        .with_app_id("rustytex")
+        .with_icon(eframe::icon_data::from_png_bytes(include_bytes!("../packaging/rustytex.png")).expect("the bundled icon is a valid PNG"))
+        .with_inner_size(initial_size)
+        .with_min_inner_size(MIN_WINDOW_SIZE)
+        .with_clamp_size_to_monitor_size(true);
+    if cfg.maximized {
+        viewport = viewport.with_maximized(true);
+    }
+    let options = eframe::NativeOptions { viewport, centered: !cfg.maximized, ..Default::default() };
     let started = std::sync::atomic::AtomicBool::new(false);
     let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
         let start = |cc: &eframe::CreationContext| -> Result<Box<dyn eframe::App>, _> {

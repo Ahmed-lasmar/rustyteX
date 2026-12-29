@@ -18,6 +18,30 @@ pub use pages::{page_column, render_width, PdfState, Zoom, PAGE_GAP};
 use super::*;
 
 pub const AUTOSAVE_DELAY: Duration = Duration::from_millis(400);
+/// Widescreen 16:9 initial fallback size before the monitor's exact geometry is reported.
+pub const DEFAULT_WINDOW_SIZE: [f32; 2] = [1520.0, 855.0];
+pub const MIN_WINDOW_SIZE: [f32; 2] = [960.0, 560.0];
+
+/// Computes a monitor-proportional initial inner window size `(inner_size, maximize)` for any
+/// display aspect ratio and DPI (compact laptops, 16:9, 16:10, 3:2, 4:3, 21:9 and 32:9 ultrawides).
+pub fn ideal_window_size(monitor: egui::Vec2) -> (egui::Vec2, bool) {
+    let mw = monitor.x.max(MIN_WINDOW_SIZE[0]);
+    let mh = monitor.y.max(MIN_WINDOW_SIZE[1]);
+    let taskbar = (mh * 0.045).clamp(36.0, 56.0);
+    let titlebar = 30.0;
+    let usable_h = (mh - taskbar).max(MIN_WINDOW_SIZE[1] + titlebar);
+    // Compact logical viewports (e.g. 1366×768 or 1080p @ 150% = 1280×720) open maximized so the
+    // three-pane workspace never feels cramped, while still setting a balanced restore size.
+    let compact = mw < 1440.0 || mh < 840.0;
+    // Cap effective aspect ratio on 21:9 / 32:9 ultrawides so the default window frames the
+    // workspace comfortably instead of stretching across the entire monitor width.
+    let eff_w = mw.min(mh * 2.15);
+    let coverage = if compact { 0.88 } else { 0.84_f32.min(1120.0 / usable_h) };
+    let outer_w = (eff_w * coverage).round().clamp(MIN_WINDOW_SIZE[0], mw);
+    let outer_h = (usable_h * coverage).round().clamp(MIN_WINDOW_SIZE[1] + titlebar, usable_h);
+    let inner = egui::vec2(outer_w, (outer_h - titlebar).max(MIN_WINDOW_SIZE[1]).round());
+    (inner, compact)
+}
 
 #[derive(Clone, Copy, Debug, PartialEq, Hash)]
 pub enum BottomTab {
@@ -148,6 +172,11 @@ pub struct App {
     pub welcome_since: Instant,
     /// The user was told that the text cannot be saved, so closing again closes the window.
     pub warned: bool,
+    /// Whether the window geometry has already been restored from config or fitted to the monitor.
+    pub window_fitted: bool,
+    /// Last available widths used to rescale side panels proportionally when the window resizes.
+    pub files_avail_width: Option<f32>,
+    pub pdf_avail_width: Option<f32>,
 }
 
 impl App {
@@ -158,6 +187,7 @@ impl App {
 
         let texbin = find_texbin();
         let tex_version = ask_tex_version(texbin.clone());
+        let window_fitted = cfg.window_size.is_some() || cfg.maximized;
 
         let mut app = Self {
             cfg,
@@ -239,6 +269,9 @@ impl App {
             // At the start the page is there at once, without the animation.
             welcome_since: Instant::now().checked_sub(Duration::from_secs(1)).unwrap_or_else(Instant::now),
             warned: false,
+            window_fitted,
+            files_avail_width: None,
+            pdf_avail_width: None,
         };
         if app.cfg.check_updates {
             app.start_update_check(ctx);
@@ -889,8 +922,63 @@ impl App {
         }
     }
 
+    /// Adapts the initial window size to the current monitor's aspect ratio and tracks user resizes.
+    pub fn sync_window(&mut self, ctx: &egui::Context) {
+        let (monitor, inner_rect, maximized, fullscreen, minimized) = ctx.input(|i| {
+            let vp = i.viewport();
+            (vp.monitor_size, vp.inner_rect, vp.maximized, vp.fullscreen, vp.minimized)
+        });
+        if self.presentation.is_some() || fullscreen == Some(true) || minimized == Some(true) {
+            return;
+        }
+        if !self.window_fitted {
+            if let Some(monitor) = monitor.filter(|m| m.x >= MIN_WINDOW_SIZE[0] && m.y >= MIN_WINDOW_SIZE[1]) {
+                self.window_fitted = true;
+                let (ideal, maximize) = ideal_window_size(monitor);
+                self.cfg.window_size = Some((ideal.x, ideal.y));
+                self.cfg.maximized = maximize;
+                ctx.send_viewport_cmd(egui::ViewportCommand::InnerSize(ideal));
+                let taskbar = (monitor.y * 0.045).clamp(36.0, 56.0);
+                let outer = egui::vec2(ideal.x, ideal.y + 30.0);
+                let pos = egui::pos2(((monitor.x - outer.x) * 0.5).max(0.0), ((monitor.y - taskbar - outer.y) * 0.5).max(0.0));
+                ctx.send_viewport_cmd(egui::ViewportCommand::OuterPosition(pos));
+                if maximize {
+                    ctx.send_viewport_cmd(egui::ViewportCommand::Maximized(true));
+                }
+                save_config(&self.cfg);
+                return;
+            }
+        }
+        let mut save = false;
+        if let Some(max) = maximized {
+            if self.cfg.maximized != max {
+                self.cfg.maximized = max;
+                self.window_fitted = true;
+                save = true;
+            }
+        }
+        if maximized != Some(true) {
+            if let Some(size) = inner_rect.map(|r| r.size()).filter(|s| s.x >= 600.0 && s.y >= 400.0) {
+                let rounded = (size.x.round(), size.y.round());
+                let is_fallback = (rounded.0 - DEFAULT_WINDOW_SIZE[0]).abs() <= 2.0 && (rounded.1 - DEFAULT_WINDOW_SIZE[1]).abs() <= 2.0;
+                if self.window_fitted || !is_fallback {
+                    self.window_fitted = true;
+                    let significant =
+                        self.cfg.window_size.is_none_or(|(w, h)| (w - rounded.0).abs() >= 2.0 || (h - rounded.1).abs() >= 2.0);
+                    if significant {
+                        self.cfg.window_size = Some(rounded);
+                    }
+                }
+            }
+        }
+        if save {
+            save_config(&self.cfg);
+        }
+    }
+
     pub fn update(&mut self, ui: &mut egui::Ui) {
         let ctx = ui.ctx().clone();
+        self.sync_window(&ctx);
         self.check_closing(&ctx);
         self.shortcuts(&ctx);
         self.poll_compile(&ctx);

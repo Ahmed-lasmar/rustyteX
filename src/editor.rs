@@ -21,9 +21,9 @@ use crate::{format, latex, search, visual};
 /// Rows shown in the completion list.
 const VISIBLE_SUGGESTIONS: usize = 8;
 const SUGGESTION_HEIGHT: f32 = 25.0;
-/// Widest line of text in focus mode.
+/// Minimum reading column width in focus mode.
 const FOCUS_WIDTH: f32 = 860.0;
-/// Widest line of text in the visual editor.
+/// Minimum reading column width in the visual editor.
 const VISUAL_WIDTH: f32 = 780.0;
 
 pub struct Tab {
@@ -1003,7 +1003,7 @@ impl App {
             items.filter(|i| !i.is_dir && crate::project::is_picture(&i.rel) && folder(&i.rel) == here).map(|i| i.rel.clone()).collect();
         let mut add = false;
         let bar = Frame::new().fill(p.chrome).inner_margin(egui::Margin::symmetric(12, 0));
-        egui::Panel::top("picture_bar").exact_size(38.0).frame(bar).show(ui, |ui| {
+        egui::Panel::top("picture_bar").exact_size(BAR_HEIGHT).frame(bar).show(ui, |ui| {
             ui.horizontal_centered(|ui| {
                 ui.label(semibold(&rel));
                 if let crate::math::Shown::Ready { size, .. } = &shown {
@@ -1161,8 +1161,13 @@ impl App {
         // In focus mode the text sits in a column in the middle.
         let focus = ui.ctx().animate_bool_responsive(Id::unique("focus_width"), self.focus);
         let focus = if visual { 1.0 } else { focus };
-        let widest = if visual { VISUAL_WIDTH } else { FOCUS_WIDTH };
-        let side = ((ui.available_width() - widest).max(0.0) / 2.0) * focus;
+        let avail = ui.available_width();
+        let widest = if visual {
+            (avail * 0.76).clamp(VISUAL_WIDTH, (self.cfg.font_size * 66.0).max(960.0))
+        } else {
+            (avail * 0.62).clamp(FOCUS_WIDTH, (self.cfg.font_size * 78.0).max(1120.0))
+        };
+        let side = ((avail - widest).max(0.0) / 2.0) * focus;
         let goto = self.goto.take();
         let mut changed = std::mem::take(&mut self.suggest_now);
         let mut typed = changed;

@@ -21,7 +21,8 @@ impl App {
             egui::ScrollArea::vertical().auto_shrink(false).show(ui, |ui| {
                 let full = ui.available_size();
                 let side_by_side = full.x >= 720.0;
-                let width = if side_by_side { 820.0 } else { 440.0_f32 }.min(full.x - 48.0);
+                let target_w = (full.x * 0.62).clamp(820.0, 1080.0);
+                let width = if side_by_side { target_w } else { 440.0_f32 }.min((full.x - 48.0).max(200.0));
                 let left = ((full.x - width) / 2.0).max(0.0);
                 ui.add_space((full.y * 0.16).clamp(24.0, 140.0) + 12.0 * (1.0 - shown));
                 ui.horizontal(|ui| {
@@ -44,20 +45,24 @@ impl App {
                             .corner_radius(CornerRadius::same(8))
                             .inner_margin(Margin::same(18));
                         if side_by_side {
-                            let gap = 18.0;
-                            let start = 320.0;
+                            let gap = (width * 0.025).clamp(18.0, 28.0);
+                            let start = (width * 0.38).clamp(320.0, 400.0);
                             ui.horizontal_top(|ui| {
                                 ui.spacing_mut().item_spacing.x = 0.0;
                                 card_frame.show(ui, |ui| {
-                                    ui.set_width(start - 36.0);
-                                    ui.set_min_height(216.0);
-                                    welcome_start(ui, p, &mut action);
+                                    ui.vertical(|ui| {
+                                        ui.set_width(start - 36.0);
+                                        ui.set_min_height(216.0);
+                                        welcome_start(ui, p, &mut action);
+                                    });
                                 });
                                 ui.add_space(gap);
                                 card_frame.show(ui, |ui| {
-                                    ui.set_width(width - start - gap - 36.0);
-                                    ui.set_min_height(216.0);
-                                    welcome_recent(ui, p, &self.cfg.recent, &mut action, &mut reveal_path, &mut remove_recent);
+                                    ui.vertical(|ui| {
+                                        ui.set_width(width - start - gap - 36.0);
+                                        ui.set_min_height(216.0);
+                                        welcome_recent(ui, p, &self.cfg.recent, &mut action, &mut reveal_path, &mut remove_recent);
+                                    });
                                 });
                             });
                         } else {
