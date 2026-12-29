@@ -1,0 +1,7 @@
+# Academic LaTeX snippets (label | detail | template with \n and @CURSOR@)
+\thm|Theorem environment|\begin{theorem}\n  @CURSOR@\n\end{theorem}
+\lem|Lemma environment|\begin{lemma}\n  @CURSOR@\n\end{lemma}
+\proofbox|Proof environment|\begin{proof}\n  @CURSOR@\n\end{proof}
+\booktabs|Booktabs table|\begin{table}[htbp]\n  \centering\n  \caption{@CURSOR@}\n  \begin{tabular}{lcr}\n    \toprule\n    Item & Value & Unit \\\n    \midrule\n    A & 1.0 & s \\\n    \bottomrule\n  \end{tabular}\n\end{table}
+\figtwo|Side-by-side figures|\begin{figure}[htbp]\n  \centering\n  \begin{minipage}{0.48\linewidth}\n    \centering\n    \includegraphics[width=\linewidth]{@CURSOR@}\n    \caption{Left figure}\n  \end{minipage}\hfill\n  \begin{minipage}{0.48\linewidth}\n    \centering\n    \includegraphics[width=\linewidth]{}\n    \caption{Right figure}\n  \end{minipage}\n\end{figure}
+\eqalign|Aligned equations|\begin{align}\n  @CURSOR@ &=  \\\n   &= \n\end{align}

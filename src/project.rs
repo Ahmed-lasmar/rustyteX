@@ -44,6 +44,8 @@ pub struct Config {
     pub spelling: Language,
     /// Of the app. Empty for the one of the computer.
     pub language: String,
+    /// Plugin IDs installed on disk that the user turned off.
+    pub disabled_plugins: HashSet<String>,
 }
 
 impl Default for Config {
@@ -60,6 +62,7 @@ impl Default for Config {
             relay: String::new(),
             spelling: Language::Auto,
             language: String::new(),
+            disabled_plugins: HashSet::new(),
         }
     }
 }
@@ -83,6 +86,7 @@ const NAME: &str = "name=";
 const RELAY: &str = "relay=";
 const SPELLING: &str = "spelling=";
 const LANGUAGE: &str = "language=";
+const DISABLED_PLUGINS: &str = "disabled-plugins=";
 
 pub fn config_path() -> Option<PathBuf> {
     if cfg!(windows) {
@@ -127,6 +131,7 @@ pub fn load_config() -> Config {
     cfg.name = setting(NAME);
     cfg.relay = setting(RELAY);
     cfg.language = setting(LANGUAGE);
+    cfg.disabled_plugins = setting(DISABLED_PLUGINS).split(',').map(str::trim).filter(|id| !id.is_empty()).map(str::to_owned).collect();
     let language = text.lines().find_map(|l| Language::from_code(l.trim().strip_prefix(SPELLING)?));
     cfg.spelling = language.unwrap_or(cfg.spelling);
     let mut projs: Vec<PathBuf> = lines
@@ -141,6 +146,7 @@ pub fn load_config() -> Config {
                 && !l.starts_with(RELAY)
                 && !l.starts_with(SPELLING)
                 && !l.starts_with(LANGUAGE)
+                && !l.starts_with(DISABLED_PLUGINS)
         })
         .map(PathBuf::from)
         .collect();
@@ -203,6 +209,11 @@ pub fn save_config(cfg: &Config) {
     // At the end, where version 3.0.1 and older take it for a project that is gone.
     if !cfg.language.is_empty() {
         out.push_str(&format!("{LANGUAGE}{}\n", cfg.language));
+    }
+    if !cfg.disabled_plugins.is_empty() {
+        let mut disabled: Vec<&str> = cfg.disabled_plugins.iter().map(String::as_str).collect();
+        disabled.sort_unstable();
+        out.push_str(&format!("{DISABLED_PLUGINS}{}\n", disabled.join(",")));
     }
     let _ = crate::store::write(&path, out.as_bytes());
 }
@@ -602,5 +613,22 @@ mod tests {
         recent_add(&mut recent, Path::new("/tmp"));
         recent_add(&mut recent, Path::new("/tmp"));
         assert_eq!(recent.len(), 1);
+    }
+
+    #[test]
+    fn config_filters_disabled_plugins_from_recent() {
+        let text = "1\n14.0\nspelling=plugin:es\n/nonexistent\ndisabled-plugins=word-export,academic-starter\n";
+        let disabled: HashSet<String> = text
+            .lines()
+            .find_map(|l| l.strip_prefix(DISABLED_PLUGINS))
+            .unwrap_or("")
+            .split(',')
+            .map(str::trim)
+            .filter(|id| !id.is_empty())
+            .map(str::to_owned)
+            .collect();
+        assert!(disabled.contains("word-export") && disabled.contains("academic-starter"));
+        assert_eq!(Language::from_code("plugin:es"), Some(Language::Plugin("es".to_owned())));
+        assert_eq!(Language::Plugin("es".to_owned()).code(), "plugin:es");
     }
 }

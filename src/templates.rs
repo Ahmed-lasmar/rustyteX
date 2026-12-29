@@ -58,6 +58,11 @@ pub fn find(id: &str) -> Option<Template> {
     built_in().into_iter().find(|t| t.id == id)
 }
 
+/// Loads templates from a plugin or user directory.
+pub fn load_folder(folder: &Path) -> Vec<Template> {
+    own(folder)
+}
+
 fn own(folder: &Path) -> Vec<Template> {
     let Ok(entries) = fs::read_dir(folder) else {
         return Vec::new();

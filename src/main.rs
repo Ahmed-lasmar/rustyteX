@@ -25,6 +25,7 @@ mod math;
 mod packages;
 mod pdf;
 mod pictures;
+mod plugins;
 mod preamble;
 mod preview;
 mod project;

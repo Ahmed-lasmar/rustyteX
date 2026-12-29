@@ -173,6 +173,13 @@ impl App {
                             if open && menu_item(ui, t!("Export PDF…"), "Ctrl+E") {
                                 action = Some(TopAction::ExportPdf);
                             }
+                            if open {
+                                for exporter in self.plugins.enabled_exporters(&self.cfg.disabled_plugins) {
+                                    if menu_item(ui, lang::name(&exporter.manifest.menu), "") {
+                                        action = Some(TopAction::RunPlugin(exporter.manifest.id.clone()));
+                                    }
+                                }
+                            }
                             if open && menu_item(ui, t!("Work together…"), "") {
                                 action = Some(TopAction::Share);
                             }
@@ -268,6 +275,15 @@ impl App {
                             });
                             ui.menu_button(t!("Spelling"), |ui| {
                                 for language in Language::ALL {
+                                    if language == Language::Off {
+                                        for dict in self.plugins.enabled_dictionaries(&self.cfg.disabled_plugins) {
+                                            let lang = Language::Plugin(dict.code.clone());
+                                            if ui.radio(self.cfg.spelling == lang, &dict.name).clicked() {
+                                                action = Some(TopAction::Spelling(lang));
+                                                ui.close();
+                                            }
+                                        }
+                                    }
                                     if ui.radio(self.cfg.spelling == language, language.label()).clicked() {
                                         action = Some(TopAction::Spelling(language));
                                         ui.close();
@@ -284,6 +300,38 @@ impl App {
                             ui.separator();
                             if menu_item(ui, if self.cfg.dark { t!("Use light theme") } else { t!("Use dark theme") }, "") {
                                 self.switch_theme();
+                            }
+                        });
+                        ui.menu_button(t!("Plugins"), |ui| {
+                            ui.set_min_width(220.0);
+                            let actions = self.plugins.enabled_actions(&self.cfg.disabled_plugins);
+                            if self.project.is_some() && !actions.is_empty() {
+                                for plugin in actions {
+                                    if menu_item(ui, lang::name(&plugin.manifest.menu), "") {
+                                        action = Some(TopAction::RunPlugin(plugin.manifest.id.clone()));
+                                    }
+                                }
+                                ui.separator();
+                            }
+                            let snippets = self.plugins.enabled_snippets(&self.cfg.disabled_plugins);
+                            if self.project.is_some() && !snippets.is_empty() {
+                                ui.menu_button(t!("Insert snippet"), |ui| {
+                                    ui.set_min_width(220.0);
+                                    for snippet in snippets {
+                                        let label = if snippet.detail.is_empty() {
+                                            snippet.label.clone()
+                                        } else {
+                                            format!("{} — {}", snippet.label, snippet.detail)
+                                        };
+                                        if menu_item(ui, &label, "") {
+                                            action = Some(TopAction::InsertSnippet(snippet.insert));
+                                        }
+                                    }
+                                });
+                                ui.separator();
+                            }
+                            if menu_item(ui, t!("Manage plugins…"), "") {
+                                action = Some(TopAction::ManagePlugins);
                             }
                         });
                         ui.menu_button(t!("Help"), |ui| {

@@ -1,0 +1,7 @@
+# MIT License — Compact Spanish Hunspell affix rules for rustyteX Academic Starter Pack.
+SET UTF-8
+TRY eaosrnidlctumpbgvyqhfzjxáéíóúñüEAOSRNIDLCTUMPBGVYQHFZJX
+
+SFX S Y 2
+SFX S   0     s          [aeiouáéíóú]
+SFX S   0     es         [bcdfghjklmnpqrstvwxz]

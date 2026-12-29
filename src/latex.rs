@@ -555,7 +555,19 @@ fn open_environment(text: &str) -> Option<&str> {
 }
 
 /// Suggestions for the word at `cursor` (a byte position), and where that word starts.
+#[cfg(test)]
 pub fn complete(text: &str, cursor: usize, files: &BTreeMap<String, FileInfo>, names: &[String]) -> Option<(usize, Vec<Suggestion>)> {
+    complete_with(text, cursor, files, names, &[])
+}
+
+/// Suggestions including extra command snippets supplied by enabled plugins.
+pub fn complete_with(
+    text: &str,
+    cursor: usize,
+    files: &BTreeMap<String, FileInfo>,
+    names: &[String],
+    snippets: &[Suggestion],
+) -> Option<(usize, Vec<Suggestion>)> {
     let (start, wanted) = wanted(text, cursor)?;
     let typed = &text[start..cursor];
     let closed = text[cursor..].starts_with('}');
@@ -585,7 +597,7 @@ pub fn complete(text: &str, cursor: usize, files: &BTreeMap<String, FileInfo>, n
                 detail: t!("your command").into(),
                 insert: format!("\\{name}"),
             });
-            own.chain(known).collect()
+            own.chain(snippets.iter().cloned()).chain(known).collect()
         }
         Wanted::Begin => {
             let indent: String = text[..start].rsplit('\n').next().unwrap_or("").chars().take_while(|c| c.is_whitespace()).collect();
@@ -820,5 +832,17 @@ mod tests {
                 complete(text, i, &BTreeMap::new(), &[]);
             }
         }
+    }
+
+    #[test]
+    fn complete_with_includes_plugin_snippets() {
+        let snippets = [Suggestion {
+            label: "\\thm".to_owned(),
+            detail: "Theorem environment".to_owned(),
+            insert: "\\begin{theorem}\n  \u{0}\n\\end{theorem}".to_owned(),
+        }];
+        let (_, items) = complete_with("\\th", 3, &BTreeMap::new(), &[], &snippets).unwrap();
+        assert_eq!(items[0].label, "\\thm");
+        assert!(items[0].insert.contains('\u{0}'));
     }
 }

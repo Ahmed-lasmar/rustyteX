@@ -24,6 +24,8 @@ rfd = "0.18"
 sha2 = { version = "0.11", default-features = false }
 snow = "0.10"
 spellbook = "0.4.2"
+# Pure-Rust sandboxed WebAssembly interpreter for Tier 3 plugins.
+wasmi = { version = "2.0.6", default-features = false, features = ["std", "validate", "auto-dispatch"] }
 zip = { version = "9", default-features = false, features = ["deflate"] }
 
 [target.'cfg(windows)'.dependencies]

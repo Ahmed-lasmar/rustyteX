@@ -894,7 +894,8 @@ impl App {
             }
         }
         let names: Vec<String> = project.items.iter().filter(|i| !i.is_dir).map(|i| i.rel.clone()).collect();
-        if let Some((start, items)) = latex::complete(&project.buffer, cursor, &project.index, &names) {
+        let snippets = self.plugins.enabled_snippets(&self.cfg.disabled_plugins);
+        if let Some((start, items)) = latex::complete_with(&project.buffer, cursor, &project.index, &names, &snippets) {
             self.completion = Some(Completion { start, items, selected: 0, since: self.completion_since, at: None });
         }
     }

@@ -64,6 +64,16 @@ impl App {
             }
             add(if self.cfg.visual { t!("Use code editor") } else { t!("Use visual editor") }, "", TopAction::ToggleVisual);
             add(t!("Export PDF"), "Ctrl+E", TopAction::ExportPdf);
+            for exporter in self.plugins.enabled_exporters(&self.cfg.disabled_plugins) {
+                add(lang::name(&exporter.manifest.command), "", TopAction::RunPlugin(exporter.manifest.id.clone()));
+            }
+            for plugin in self.plugins.enabled_actions(&self.cfg.disabled_plugins) {
+                add(lang::name(&plugin.manifest.command), "", TopAction::RunPlugin(plugin.manifest.id.clone()));
+            }
+            for snippet in self.plugins.enabled_snippets(&self.cfg.disabled_plugins) {
+                let title = t!("Insert snippet: {name}", name = snippet.label);
+                add(&title, &snippet.detail, TopAction::InsertSnippet(snippet.insert));
+            }
             add(t!("Export project as ZIP"), "", TopAction::ExportZip);
             add(t!("Work together"), "", TopAction::Share);
             let sync_label = match self.git_host() {
@@ -82,6 +92,12 @@ impl App {
             let current = if self.cfg.spelling == language { t!("current") } else { "" };
             add(&t!("Spelling: {language}", language = language.label()), current, TopAction::Spelling(language));
         }
+        for dict in self.plugins.enabled_dictionaries(&self.cfg.disabled_plugins) {
+            let lang = Language::Plugin(dict.code.clone());
+            let current = if self.cfg.spelling == lang { t!("current") } else { "" };
+            add(&t!("Spelling: {language}", language = dict.name), current, TopAction::Spelling(lang));
+        }
+        add(t!("Manage plugins"), "", TopAction::ManagePlugins);
         add(t!("Larger editor text"), "", TopAction::FontSize(1.0));
         add(t!("Smaller editor text"), "", TopAction::FontSize(-1.0));
         add(t!("New project"), "", TopAction::NewProject);

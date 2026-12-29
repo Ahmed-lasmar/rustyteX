@@ -28,6 +28,70 @@ msgstr ""
 msgid "Press F11 or Esc to leave focus mode"
 msgstr ""
 
+#: src/app/actions.rs src/app/dialogs.rs
+msgid "Plugin installed."
+msgstr ""
+
+#: src/app/actions.rs src/plugins.rs src/plugins/download.rs
+msgid "Download cancelled."
+msgstr ""
+
+#: src/app/actions.rs
+msgid "Open a file first."
+msgstr ""
+
+#: src/app/actions.rs
+msgid "This plugin is not installed."
+msgstr ""
+
+#: src/app/actions.rs
+msgid "Enable this plugin first in Plugins."
+msgstr ""
+
+#: src/app/actions.rs
+msgid "This plugin provides templates, dictionaries, and snippets automatically."
+msgstr ""
+
+#: src/app/actions.rs
+msgid "Running {name}…"
+msgstr ""
+
+#: src/app/actions.rs
+msgid "Pandoc is ready. Click Export as Word again."
+msgstr ""
+
+#: src/app/actions.rs src/plugins/pandoc.rs
+msgid "Open a .tex or .typ project to export as Word."
+msgstr ""
+
+#: src/app/actions.rs
+msgid "Word document"
+msgstr ""
+
+#: src/app/actions.rs
+msgid "Exporting to Word…"
+msgstr ""
+
+#: src/app/actions.rs
+msgid "Word document saved to {path}"
+msgstr ""
+
+#: src/app/actions.rs src/view/problems.rs
+msgid "Could not read {name}: {reason}."
+msgstr ""
+
+#: src/app/actions.rs
+msgid "Save plugin output"
+msgstr ""
+
+#: src/app/actions.rs src/plugins.rs
+msgid "Saved to {path}"
+msgstr ""
+
+#: src/app/actions.rs src/editor.rs src/plugins/pandoc.rs src/share.rs src/view/problems.rs
+msgid "Could not save {name}: {reason}."
+msgstr ""
+
 #: src/app/actions.rs
 msgid "The rest of the document is still being compiled. Try again in a moment."
 msgstr ""
@@ -42,10 +106,6 @@ msgstr ""
 
 #: src/app/actions.rs
 msgid "PDF saved to {path}"
-msgstr ""
-
-#: src/app/actions.rs src/editor.rs src/share.rs src/view/problems.rs
-msgid "Could not save {name}: {reason}."
 msgstr ""
 
 #: src/app/compiling.rs
@@ -256,6 +316,78 @@ msgstr ""
 msgid "Close"
 msgstr ""
 
+#: src/app/dialogs.rs src/view.rs
+msgid "Plugins"
+msgstr ""
+
+#: src/app/dialogs.rs
+msgid "Optional offline extensions: asset packs, external tools, and sandboxed WebAssembly modules."
+msgstr ""
+
+#: src/app/dialogs.rs
+msgid "Remove"
+msgstr ""
+
+#: src/app/dialogs.rs
+msgid "Enable"
+msgstr ""
+
+#: src/app/dialogs.rs
+msgid "Disable"
+msgstr ""
+
+#: src/app/dialogs.rs src/tools.rs
+msgid "Install"
+msgstr ""
+
+#: src/app/dialogs.rs src/tools.rs
+msgid "Installing…"
+msgstr ""
+
+#: src/app/dialogs.rs src/sync.rs
+msgid "Downloading…"
+msgstr ""
+
+#: src/app/dialogs.rs
+msgid "Pandoc {version} (installed for rustyteX)"
+msgstr ""
+
+#: src/app/dialogs.rs
+msgid "System Pandoc {version} ready (0 MB download)"
+msgstr ""
+
+#: src/app/dialogs.rs
+msgid "Downloads standalone Pandoc {version} (SHA-256 verified, no admin needed)."
+msgstr ""
+
+#: src/app/dialogs.rs
+msgid "Install from ZIP…"
+msgstr ""
+
+#: src/app/dialogs.rs
+msgid "Open plugins folder"
+msgstr ""
+
+#: src/app/dialogs.rs
+msgid "Refresh"
+msgstr ""
+
+#: src/app/dialogs.rs
+msgid "Browse online"
+msgstr ""
+
+#: src/app/dialogs.rs
+msgid "Plugin removed."
+msgstr ""
+
+#: src/app/dialogs.rs
+msgid "Install plugin ZIP"
+msgstr ""
+
+#: src/app/dialogs.rs
+msgid "Installed {name}."
+msgstr ""
+
 #: src/app.rs
 msgid "Ready"
 msgstr ""
@@ -396,7 +528,7 @@ msgstr ""
 msgid "{name} cannot be saved, because {reason}"
 msgstr ""
 
-#: src/archive.rs
+#: src/archive.rs src/plugins/download.rs
 msgid "it is empty"
 msgstr ""
 
@@ -552,6 +684,10 @@ msgstr ""
 msgid "Use visual editor"
 msgstr ""
 
+#: src/commands.rs
+msgid "Insert snippet: {name}"
+msgstr ""
+
 #: src/commands.rs src/share.rs
 msgid "Work together"
 msgstr ""
@@ -598,6 +734,10 @@ msgstr ""
 
 #: src/commands.rs
 msgid "Spelling: {language}"
+msgstr ""
+
+#: src/commands.rs
+msgid "Manage plugins"
 msgstr ""
 
 #: src/commands.rs src/view.rs
@@ -1670,6 +1810,298 @@ msgstr ""
 msgid "Rendered page is empty."
 msgstr ""
 
+#: src/plugins/catalog.rs
+msgid "Export as Word (.docx)"
+msgstr ""
+
+#: src/plugins/catalog.rs
+msgid "Converts LaTeX and Typst projects to Microsoft Word (.docx) via Pandoc, including citations and PDF figures."
+msgstr ""
+
+#: src/plugins/catalog.rs
+msgid "Clean & Format BibTeX"
+msgstr ""
+
+#: src/plugins/catalog.rs
+msgid "Sorts and formats .bib files or checks undefined citations and duplicate keys across the project."
+msgstr ""
+
+#: src/plugins/catalog.rs
+msgid "Academic Starter Pack"
+msgstr ""
+
+#: src/plugins/catalog.rs
+msgid "Adds a Conference Abstract template, Spanish spell-check dictionary, and academic snippets."
+msgstr ""
+
+#: src/plugins/catalog.rs src/plugins/download.rs
+msgid "Could not create the plugin folder: {reason}."
+msgstr ""
+
+#: src/plugins/catalog.rs
+msgid "Could not write the plugin manifest: {reason}."
+msgstr ""
+
+#: src/plugins/catalog.rs src/plugins/download.rs
+msgid "Could not write the plugin file: {reason}."
+msgstr ""
+
+#: src/plugins/download.rs
+msgid "The downloaded plugin was damaged. Try again."
+msgstr ""
+
+#: src/plugins/download.rs
+msgid "Only HTTPS plugin catalog URLs are allowed."
+msgstr ""
+
+#: src/plugins/download.rs
+msgid "Could not load the plugin catalog: {reason}."
+msgstr ""
+
+#: src/plugins/download.rs
+msgid "Could not load the plugin catalog. Check your internet connection and try again."
+msgstr ""
+
+#: src/plugins/download.rs
+msgid "Could not load the plugin catalog: {detail}."
+msgstr ""
+
+#: src/plugins/download.rs
+msgid "Could not prepare a folder for the plugin: {reason}."
+msgstr ""
+
+#: src/plugins/download.rs
+msgid "Could not download the plugin: {reason}."
+msgstr ""
+
+#: src/plugins/download.rs
+msgid "Could not download the plugin. Check your internet connection and try again."
+msgstr ""
+
+#: src/plugins/download.rs
+msgid "Could not download the plugin: {detail}."
+msgstr ""
+
+#: src/plugins/download.rs
+msgid "This archive format is not supported."
+msgstr ""
+
+#: src/plugins/download.rs
+msgid "Could not open the downloaded archive: {reason}."
+msgstr ""
+
+#: src/plugins/download.rs
+msgid "The downloaded archive is damaged. Try again."
+msgstr ""
+
+#: src/plugins/download.rs
+msgid "The downloaded archive is too large."
+msgstr ""
+
+#: src/plugins/download.rs
+msgid "Could not find {name} inside the downloaded archive."
+msgstr ""
+
+#: src/plugins/download.rs
+msgid "Could not unpack the archive: {reason}."
+msgstr ""
+
+#: src/plugins/download.rs
+msgid "The downloaded archive could not be unpacked. Try again."
+msgstr ""
+
+#: src/plugins/download.rs
+msgid "Could not install {name}: {why}."
+msgstr ""
+
+#: src/plugins/download.rs
+msgid "it is not a valid ZIP archive"
+msgstr ""
+
+#: src/plugins/download.rs
+msgid "it is damaged or incomplete"
+msgstr ""
+
+#: src/plugins.rs src/plugins/download.rs
+msgid "Could not create the plugins folder: {reason}."
+msgstr ""
+
+#: src/plugins/download.rs
+msgid "it is missing plugin.txt"
+msgstr ""
+
+#: src/plugins/download.rs
+msgid "The plugin is missing {name}."
+msgstr ""
+
+#: src/plugins/download.rs
+msgid "Could not install the plugin: {reason}."
+msgstr ""
+
+#: src/plugins/download.rs
+msgid "it contains a link that is not allowed"
+msgstr ""
+
+#: src/plugins/download.rs
+msgid "it has too many files"
+msgstr ""
+
+#: src/plugins/download.rs
+msgid "it is too large"
+msgstr ""
+
+#: src/plugins/download.rs
+msgid "it contains an unsafe path"
+msgstr ""
+
+#: src/plugins/manifest.rs
+msgid "Asset pack"
+msgstr ""
+
+#: src/plugins/manifest.rs
+msgid "External tool"
+msgstr ""
+
+#: src/plugins/manifest.rs
+msgid "WebAssembly"
+msgstr ""
+
+#: src/plugins/manifest.rs
+msgid "Unknown plugin tier: {tier}."
+msgstr ""
+
+#: src/plugins/manifest.rs
+msgid "Unknown plugin kind: {kind}."
+msgstr ""
+
+#: src/plugins/manifest.rs
+msgid "Unknown plugin input mode: {mode}."
+msgstr ""
+
+#: src/plugins.rs src/plugins/manifest.rs
+msgid "The plugin id is missing or invalid."
+msgstr ""
+
+#: src/plugins/manifest.rs
+msgid "The plugin manifest is missing a name."
+msgstr ""
+
+#: src/plugins/manifest.rs
+msgid "Exporter plugins must specify a simple file extension."
+msgstr ""
+
+#: src/plugins/manifest.rs
+msgid "Tool plugins must specify a program or runner."
+msgstr ""
+
+#: src/plugins/manifest.rs
+msgid "The plugin WebAssembly filename is invalid."
+msgstr ""
+
+#: src/plugins/pandoc.rs
+msgid "Could not prepare a folder for Word export: {reason}."
+msgstr ""
+
+#: src/plugins/pandoc.rs
+msgid "Could not find {name} to export."
+msgstr ""
+
+#: src/plugins/pandoc.rs
+msgid "Could not run Pandoc: {reason}."
+msgstr ""
+
+#: src/plugins/pandoc.rs
+msgid "Could not start Pandoc: {reason}."
+msgstr ""
+
+#: src/plugins/pandoc.rs
+msgid "Exporting to Word took too long and was stopped."
+msgstr ""
+
+#: src/plugins/pandoc.rs
+msgid "Pandoc did not produce a Word file. Check the log for details."
+msgstr ""
+
+#: src/plugins/pandoc.rs
+msgid "Pandoc produced an empty Word file. Check the log for details."
+msgstr ""
+
+#: src/plugins/pandoc.rs
+msgid "Could not export as Word. Check the log for details."
+msgstr ""
+
+#: src/plugins/pandoc.rs
+msgid "Could not export as Word: {detail}"
+msgstr ""
+
+#: src/plugins/wasm.rs
+msgid "This plugin WebAssembly file is invalid."
+msgstr ""
+
+#: src/plugins/wasm.rs
+msgid "Could not start the plugin sandbox."
+msgstr ""
+
+#: src/plugins/wasm.rs
+msgid "Could not load the plugin: {detail}"
+msgstr ""
+
+#: src/plugins/wasm.rs
+msgid "This plugin does not have a run function."
+msgstr ""
+
+#: src/plugins/wasm.rs
+msgid "The plugin took too long and was stopped."
+msgstr ""
+
+#: src/plugins/wasm.rs
+msgid "The plugin stopped with an error: {detail}"
+msgstr ""
+
+#: src/plugins/wasm.rs
+msgid "The plugin reported an error."
+msgstr ""
+
+#: src/plugins.rs
+msgid "There is no place for plugins."
+msgstr ""
+
+#: src/plugins.rs
+msgid "Could not remove the plugin: {reason}."
+msgstr ""
+
+#: src/plugins.rs
+msgid "No Pandoc download is available for this system."
+msgstr ""
+
+#: src/plugins.rs
+msgid "Unknown plugin: {name}"
+msgstr ""
+
+#: src/plugins.rs
+msgid "Could not run {name}: {reason}."
+msgstr ""
+
+#: src/plugins.rs
+msgid "Could not start {name}: {reason}."
+msgstr ""
+
+#: src/plugins.rs
+msgid "{name} took too long and was stopped."
+msgstr ""
+
+#: src/plugins.rs
+msgid "{name} failed. Check the log for details."
+msgstr ""
+
+#: src/plugins.rs
+msgid "{name} failed: {detail}"
+msgstr ""
+
+#: src/plugins.rs
+msgid "{name} finished."
+msgstr ""
+
 #: src/preview.rs
 msgid "Preview"
 msgstr ""
@@ -2325,10 +2757,6 @@ msgid "Clone"
 msgstr ""
 
 #: src/sync.rs
-msgid "Downloading…"
-msgstr ""
-
-#: src/sync.rs
 msgid "This folder already exists: {folder}"
 msgstr ""
 
@@ -2592,16 +3020,8 @@ msgstr ""
 msgid "This document needs {name}"
 msgstr ""
 
-#: src/tools.rs
-msgid "Installing…"
-msgstr ""
-
 #: src/tools.rs src/view/welcome.rs
 msgid "Try again"
-msgstr ""
-
-#: src/tools.rs
-msgid "Install"
 msgstr ""
 
 #: src/tools.rs
@@ -2734,10 +3154,6 @@ msgstr ""
 
 #: src/view/problems.rs
 msgid "The log appears here after compiling"
-msgstr ""
-
-#: src/view/problems.rs
-msgid "Could not read {name}: {reason}."
 msgstr ""
 
 #: src/view/problems.rs
@@ -2882,6 +3298,14 @@ msgstr ""
 
 #: src/view.rs
 msgid "Spelling"
+msgstr ""
+
+#: src/view.rs
+msgid "Insert snippet"
+msgstr ""
+
+#: src/view.rs
+msgid "Manage plugins…"
 msgstr ""
 
 #: src/view.rs

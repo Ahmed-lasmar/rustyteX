@@ -29,6 +29,70 @@ msgstr "Fichier enregistré"
 msgid "Press F11 or Esc to leave focus mode"
 msgstr "Appuyez sur F11 ou Échap pour quitter le mode concentration"
 
+#: src/app/actions.rs src/app/dialogs.rs
+msgid "Plugin installed."
+msgstr "Extension installée."
+
+#: src/app/actions.rs src/plugins.rs src/plugins/download.rs
+msgid "Download cancelled."
+msgstr "Téléchargement annulé."
+
+#: src/app/actions.rs
+msgid "Open a file first."
+msgstr "Ouvrez d’abord un fichier."
+
+#: src/app/actions.rs
+msgid "This plugin is not installed."
+msgstr "Cette extension n’est pas installée."
+
+#: src/app/actions.rs
+msgid "Enable this plugin first in Plugins."
+msgstr "Activez d’abord cette extension dans Extensions."
+
+#: src/app/actions.rs
+msgid "This plugin provides templates, dictionaries, and snippets automatically."
+msgstr "Cette extension fournit automatiquement des modèles, des dictionnaires et des extraits."
+
+#: src/app/actions.rs
+msgid "Running {name}…"
+msgstr "Exécution de {name}…"
+
+#: src/app/actions.rs
+msgid "Pandoc is ready. Click Export as Word again."
+msgstr "Pandoc est prêt. Cliquez à nouveau sur Exporter en Word."
+
+#: src/app/actions.rs src/plugins/pandoc.rs
+msgid "Open a .tex or .typ project to export as Word."
+msgstr "Ouvrez un projet .tex ou .typ pour exporter en Word."
+
+#: src/app/actions.rs
+msgid "Word document"
+msgstr "Document Word"
+
+#: src/app/actions.rs
+msgid "Exporting to Word…"
+msgstr "Exportation vers Word…"
+
+#: src/app/actions.rs
+msgid "Word document saved to {path}"
+msgstr "Document Word enregistré dans {path}"
+
+#: src/app/actions.rs src/view/problems.rs
+msgid "Could not read {name}: {reason}."
+msgstr "Impossible de lire {name} : {reason}."
+
+#: src/app/actions.rs
+msgid "Save plugin output"
+msgstr "Enregistrer la sortie de l’extension"
+
+#: src/app/actions.rs src/plugins.rs
+msgid "Saved to {path}"
+msgstr "Enregistré dans {path}"
+
+#: src/app/actions.rs src/editor.rs src/plugins/pandoc.rs src/share.rs src/view/problems.rs
+msgid "Could not save {name}: {reason}."
+msgstr "Impossible d’enregistrer {name} : {reason}."
+
 #: src/app/actions.rs
 msgid "The rest of the document is still being compiled. Try again in a moment."
 msgstr "Le reste du document est encore en cours de compilation. Réessayez dans un instant."
@@ -44,10 +108,6 @@ msgstr "Exporter le PDF"
 #: src/app/actions.rs
 msgid "PDF saved to {path}"
 msgstr "PDF enregistré dans {path}"
-
-#: src/app/actions.rs src/editor.rs src/share.rs src/view/problems.rs
-msgid "Could not save {name}: {reason}."
-msgstr "Impossible d’enregistrer {name} : {reason}."
 
 #: src/app/compiling.rs
 msgid "Install rustyteX with its Windows installer, which includes TeX, or install MiKTeX or TeX Live."
@@ -257,6 +317,78 @@ msgstr "TeX n’est pas installé."
 msgid "Close"
 msgstr "Fermer"
 
+#: src/app/dialogs.rs src/view.rs
+msgid "Plugins"
+msgstr "Extensions"
+
+#: src/app/dialogs.rs
+msgid "Optional offline extensions: asset packs, external tools, and sandboxed WebAssembly modules."
+msgstr "Extensions hors ligne optionnelles : packs de ressources, outils externes et modules WebAssembly isolés."
+
+#: src/app/dialogs.rs
+msgid "Remove"
+msgstr "Supprimer"
+
+#: src/app/dialogs.rs
+msgid "Enable"
+msgstr "Activer"
+
+#: src/app/dialogs.rs
+msgid "Disable"
+msgstr "Désactiver"
+
+#: src/app/dialogs.rs src/tools.rs
+msgid "Install"
+msgstr "Installer"
+
+#: src/app/dialogs.rs src/tools.rs
+msgid "Installing…"
+msgstr "Installation…"
+
+#: src/app/dialogs.rs src/sync.rs
+msgid "Downloading…"
+msgstr "Téléchargement…"
+
+#: src/app/dialogs.rs
+msgid "Pandoc {version} (installed for rustyteX)"
+msgstr "Pandoc {version} (installé pour rustyteX)"
+
+#: src/app/dialogs.rs
+msgid "System Pandoc {version} ready (0 MB download)"
+msgstr "Pandoc système {version} prêt (0 Mo à télécharger)"
+
+#: src/app/dialogs.rs
+msgid "Downloads standalone Pandoc {version} (SHA-256 verified, no admin needed)."
+msgstr "Télécharge Pandoc {version} autonome (vérifié par SHA-256, sans droits administrateur)."
+
+#: src/app/dialogs.rs
+msgid "Install from ZIP…"
+msgstr "Installer depuis un ZIP…"
+
+#: src/app/dialogs.rs
+msgid "Open plugins folder"
+msgstr "Ouvrir le dossier des extensions"
+
+#: src/app/dialogs.rs
+msgid "Refresh"
+msgstr "Actualiser"
+
+#: src/app/dialogs.rs
+msgid "Browse online"
+msgstr "Parcourir en ligne"
+
+#: src/app/dialogs.rs
+msgid "Plugin removed."
+msgstr "Extension supprimée."
+
+#: src/app/dialogs.rs
+msgid "Install plugin ZIP"
+msgstr "Installer une extension ZIP"
+
+#: src/app/dialogs.rs
+msgid "Installed {name}."
+msgstr "{name} installé."
+
 #: src/app.rs
 msgid "Ready"
 msgstr "Prêt"
@@ -397,7 +529,7 @@ msgstr "il contient plus de {count} fichiers. Décompressez-le vous-même, puis 
 msgid "{name} cannot be saved, because {reason}"
 msgstr "{name} ne peut pas être enregistré, car {reason}"
 
-#: src/archive.rs
+#: src/archive.rs src/plugins/download.rs
 msgid "it is empty"
 msgstr "il est vide"
 
@@ -553,6 +685,10 @@ msgstr "Utiliser l’éditeur de code"
 msgid "Use visual editor"
 msgstr "Utiliser l’éditeur visuel"
 
+#: src/commands.rs
+msgid "Insert snippet: {name}"
+msgstr "Insérer l’extrait : {name}"
+
 #: src/commands.rs src/share.rs
 msgid "Work together"
 msgstr "Travailler à plusieurs"
@@ -600,6 +736,10 @@ msgstr "actuel"
 #: src/commands.rs
 msgid "Spelling: {language}"
 msgstr "Orthographe : {language}"
+
+#: src/commands.rs
+msgid "Manage plugins"
+msgstr "Gérer les extensions"
 
 #: src/commands.rs src/view.rs
 msgid "Larger editor text"
@@ -1671,6 +1811,298 @@ msgstr "Le dessin a échoué."
 msgid "Rendered page is empty."
 msgstr "La page dessinée est vide."
 
+#: src/plugins/catalog.rs
+msgid "Export as Word (.docx)"
+msgstr "Exporter en Word (.docx)"
+
+#: src/plugins/catalog.rs
+msgid "Converts LaTeX and Typst projects to Microsoft Word (.docx) via Pandoc, including citations and PDF figures."
+msgstr "Convertit les projets LaTeX et Typst en Microsoft Word (.docx) via Pandoc, avec les citations et les figures PDF."
+
+#: src/plugins/catalog.rs
+msgid "Clean & Format BibTeX"
+msgstr "Nettoyer et formater BibTeX"
+
+#: src/plugins/catalog.rs
+msgid "Sorts and formats .bib files or checks undefined citations and duplicate keys across the project."
+msgstr "Trie et formate les fichiers .bib ou vérifie les citations manquantes et les clés en double dans le projet."
+
+#: src/plugins/catalog.rs
+msgid "Academic Starter Pack"
+msgstr "Pack académique de démarrage"
+
+#: src/plugins/catalog.rs
+msgid "Adds a Conference Abstract template, Spanish spell-check dictionary, and academic snippets."
+msgstr "Ajoute un modèle de résumé de conférence, un dictionnaire espagnol et des extraits académiques."
+
+#: src/plugins/catalog.rs src/plugins/download.rs
+msgid "Could not create the plugin folder: {reason}."
+msgstr "Impossible de créer le dossier de l’extension : {reason}."
+
+#: src/plugins/catalog.rs
+msgid "Could not write the plugin manifest: {reason}."
+msgstr "Impossible d’écrire le manifeste de l’extension : {reason}."
+
+#: src/plugins/catalog.rs src/plugins/download.rs
+msgid "Could not write the plugin file: {reason}."
+msgstr "Impossible d’écrire le fichier de l’extension : {reason}."
+
+#: src/plugins/download.rs
+msgid "The downloaded plugin was damaged. Try again."
+msgstr "L’extension téléchargée était endommagée. Réessayez."
+
+#: src/plugins/download.rs
+msgid "Only HTTPS plugin catalog URLs are allowed."
+msgstr "Seules les URL HTTPS du catalogue d’extensions sont autorisées."
+
+#: src/plugins/download.rs
+msgid "Could not load the plugin catalog: {reason}."
+msgstr "Impossible de charger le catalogue d’extensions : {reason}."
+
+#: src/plugins/download.rs
+msgid "Could not load the plugin catalog. Check your internet connection and try again."
+msgstr "Impossible de charger le catalogue d’extensions. Vérifiez votre connexion Internet et réessayez."
+
+#: src/plugins/download.rs
+msgid "Could not load the plugin catalog: {detail}."
+msgstr "Impossible de charger le catalogue d’extensions : {detail}."
+
+#: src/plugins/download.rs
+msgid "Could not prepare a folder for the plugin: {reason}."
+msgstr "Impossible de préparer un dossier pour l’extension : {reason}."
+
+#: src/plugins/download.rs
+msgid "Could not download the plugin: {reason}."
+msgstr "Impossible de télécharger l’extension : {reason}."
+
+#: src/plugins/download.rs
+msgid "Could not download the plugin. Check your internet connection and try again."
+msgstr "Impossible de télécharger l’extension. Vérifiez votre connexion Internet et réessayez."
+
+#: src/plugins/download.rs
+msgid "Could not download the plugin: {detail}."
+msgstr "Impossible de télécharger l’extension : {detail}."
+
+#: src/plugins/download.rs
+msgid "This archive format is not supported."
+msgstr "Ce format d’archive n’est pas pris en charge."
+
+#: src/plugins/download.rs
+msgid "Could not open the downloaded archive: {reason}."
+msgstr "Impossible d’ouvrir l’archive téléchargée : {reason}."
+
+#: src/plugins/download.rs
+msgid "The downloaded archive is damaged. Try again."
+msgstr "L’archive téléchargée est endommagée. Réessayez."
+
+#: src/plugins/download.rs
+msgid "The downloaded archive is too large."
+msgstr "L’archive téléchargée est trop volumineuse."
+
+#: src/plugins/download.rs
+msgid "Could not find {name} inside the downloaded archive."
+msgstr "Impossible de trouver {name} dans l’archive téléchargée."
+
+#: src/plugins/download.rs
+msgid "Could not unpack the archive: {reason}."
+msgstr "Impossible de décompresser l’archive : {reason}."
+
+#: src/plugins/download.rs
+msgid "The downloaded archive could not be unpacked. Try again."
+msgstr "L’archive téléchargée n’a pas pu être décompressée. Réessayez."
+
+#: src/plugins/download.rs
+msgid "Could not install {name}: {why}."
+msgstr "Impossible d’installer {name} : {why}."
+
+#: src/plugins/download.rs
+msgid "it is not a valid ZIP archive"
+msgstr "ce n’est pas une archive ZIP valide"
+
+#: src/plugins/download.rs
+msgid "it is damaged or incomplete"
+msgstr "elle est endommagée ou incomplète"
+
+#: src/plugins.rs src/plugins/download.rs
+msgid "Could not create the plugins folder: {reason}."
+msgstr "Impossible de créer le dossier des extensions : {reason}."
+
+#: src/plugins/download.rs
+msgid "it is missing plugin.txt"
+msgstr "le fichier plugin.txt est manquant"
+
+#: src/plugins/download.rs
+msgid "The plugin is missing {name}."
+msgstr "Il manque {name} dans l’extension."
+
+#: src/plugins/download.rs
+msgid "Could not install the plugin: {reason}."
+msgstr "Impossible d’installer l’extension : {reason}."
+
+#: src/plugins/download.rs
+msgid "it contains a link that is not allowed"
+msgstr "elle contient un lien non autorisé"
+
+#: src/plugins/download.rs
+msgid "it has too many files"
+msgstr "elle contient trop de fichiers"
+
+#: src/plugins/download.rs
+msgid "it is too large"
+msgstr "elle est trop volumineuse"
+
+#: src/plugins/download.rs
+msgid "it contains an unsafe path"
+msgstr "elle contient un chemin non sécurisé"
+
+#: src/plugins/manifest.rs
+msgid "Asset pack"
+msgstr "Pack de ressources"
+
+#: src/plugins/manifest.rs
+msgid "External tool"
+msgstr "Outil externe"
+
+#: src/plugins/manifest.rs
+msgid "WebAssembly"
+msgstr "WebAssembly"
+
+#: src/plugins/manifest.rs
+msgid "Unknown plugin tier: {tier}."
+msgstr "Niveau d’extension inconnu : {tier}."
+
+#: src/plugins/manifest.rs
+msgid "Unknown plugin kind: {kind}."
+msgstr "Type d’extension inconnu : {kind}."
+
+#: src/plugins/manifest.rs
+msgid "Unknown plugin input mode: {mode}."
+msgstr "Mode d’entrée d’extension inconnu : {mode}."
+
+#: src/plugins.rs src/plugins/manifest.rs
+msgid "The plugin id is missing or invalid."
+msgstr "L’identifiant de l’extension est manquant ou invalide."
+
+#: src/plugins/manifest.rs
+msgid "The plugin manifest is missing a name."
+msgstr "Le nom manque dans le manifeste de l’extension."
+
+#: src/plugins/manifest.rs
+msgid "Exporter plugins must specify a simple file extension."
+msgstr "Les extensions d’exportation doivent indiquer une extension de fichier simple."
+
+#: src/plugins/manifest.rs
+msgid "Tool plugins must specify a program or runner."
+msgstr "Les extensions d’outil doivent indiquer un programme ou un exécuteur."
+
+#: src/plugins/manifest.rs
+msgid "The plugin WebAssembly filename is invalid."
+msgstr "Le nom du fichier WebAssembly de l’extension est invalide."
+
+#: src/plugins/pandoc.rs
+msgid "Could not prepare a folder for Word export: {reason}."
+msgstr "Impossible de préparer un dossier pour l’exportation Word : {reason}."
+
+#: src/plugins/pandoc.rs
+msgid "Could not find {name} to export."
+msgstr "Impossible de trouver {name} à exporter."
+
+#: src/plugins/pandoc.rs
+msgid "Could not run Pandoc: {reason}."
+msgstr "Impossible d’exécuter Pandoc : {reason}."
+
+#: src/plugins/pandoc.rs
+msgid "Could not start Pandoc: {reason}."
+msgstr "Impossible de démarrer Pandoc : {reason}."
+
+#: src/plugins/pandoc.rs
+msgid "Exporting to Word took too long and was stopped."
+msgstr "L’exportation vers Word a pris trop de temps et a été arrêtée."
+
+#: src/plugins/pandoc.rs
+msgid "Pandoc did not produce a Word file. Check the log for details."
+msgstr "Pandoc n’a pas produit de fichier Word. Consultez le journal pour plus de détails."
+
+#: src/plugins/pandoc.rs
+msgid "Pandoc produced an empty Word file. Check the log for details."
+msgstr "Pandoc a produit un fichier Word vide. Consultez le journal pour plus de détails."
+
+#: src/plugins/pandoc.rs
+msgid "Could not export as Word. Check the log for details."
+msgstr "Impossible d’exporter en Word. Consultez le journal pour plus de détails."
+
+#: src/plugins/pandoc.rs
+msgid "Could not export as Word: {detail}"
+msgstr "Impossible d’exporter en Word : {detail}"
+
+#: src/plugins/wasm.rs
+msgid "This plugin WebAssembly file is invalid."
+msgstr "Ce fichier WebAssembly d’extension est invalide."
+
+#: src/plugins/wasm.rs
+msgid "Could not start the plugin sandbox."
+msgstr "Impossible de démarrer l’environnement isolé de l’extension."
+
+#: src/plugins/wasm.rs
+msgid "Could not load the plugin: {detail}"
+msgstr "Impossible de charger l’extension : {detail}"
+
+#: src/plugins/wasm.rs
+msgid "This plugin does not have a run function."
+msgstr "Cette extension ne contient pas de fonction run."
+
+#: src/plugins/wasm.rs
+msgid "The plugin took too long and was stopped."
+msgstr "L’extension a pris trop de temps et a été arrêtée."
+
+#: src/plugins/wasm.rs
+msgid "The plugin stopped with an error: {detail}"
+msgstr "L’extension s’est arrêtée avec une erreur : {detail}"
+
+#: src/plugins/wasm.rs
+msgid "The plugin reported an error."
+msgstr "L’extension a signalé une erreur."
+
+#: src/plugins.rs
+msgid "There is no place for plugins."
+msgstr "Il n’existe pas d’emplacement pour les extensions."
+
+#: src/plugins.rs
+msgid "Could not remove the plugin: {reason}."
+msgstr "Impossible de supprimer l’extension : {reason}."
+
+#: src/plugins.rs
+msgid "No Pandoc download is available for this system."
+msgstr "Aucun téléchargement Pandoc n’est disponible pour ce système."
+
+#: src/plugins.rs
+msgid "Unknown plugin: {name}"
+msgstr "Extension inconnue : {name}"
+
+#: src/plugins.rs
+msgid "Could not run {name}: {reason}."
+msgstr "Impossible d’exécuter {name} : {reason}."
+
+#: src/plugins.rs
+msgid "Could not start {name}: {reason}."
+msgstr "Impossible de démarrer {name} : {reason}."
+
+#: src/plugins.rs
+msgid "{name} took too long and was stopped."
+msgstr "{name} a pris trop de temps et a été arrêté."
+
+#: src/plugins.rs
+msgid "{name} failed. Check the log for details."
+msgstr "{name} a échoué. Consultez le journal pour plus de détails."
+
+#: src/plugins.rs
+msgid "{name} failed: {detail}"
+msgstr "{name} a échoué : {detail}"
+
+#: src/plugins.rs
+msgid "{name} finished."
+msgstr "{name} est terminé."
+
 #: src/preview.rs
 msgid "Preview"
 msgstr "Aperçu"
@@ -2326,10 +2758,6 @@ msgid "Clone"
 msgstr "Cloner"
 
 #: src/sync.rs
-msgid "Downloading…"
-msgstr "Téléchargement…"
-
-#: src/sync.rs
 msgid "This folder already exists: {folder}"
 msgstr "Ce dossier existe déjà : {folder}"
 
@@ -2593,17 +3021,9 @@ msgstr "Effacer le dessin"
 msgid "This document needs {name}"
 msgstr "Ce document a besoin de {name}"
 
-#: src/tools.rs
-msgid "Installing…"
-msgstr "Installation…"
-
 #: src/tools.rs src/view/welcome.rs
 msgid "Try again"
 msgstr "Réessayer"
-
-#: src/tools.rs
-msgid "Install"
-msgstr "Installer"
 
 #: src/tools.rs
 msgid "It is not installed yet. rustyteX can download it from the LaTeX package archive, with anything else this document needs."
@@ -2736,10 +3156,6 @@ msgstr "{count} résultats dans {files} fichiers"
 #: src/view/problems.rs
 msgid "The log appears here after compiling"
 msgstr "Le journal apparaît ici après la compilation"
-
-#: src/view/problems.rs
-msgid "Could not read {name}: {reason}."
-msgstr "Impossible de lire {name} : {reason}."
 
 #: src/view/problems.rs
 msgid "Could not keep a copy of the old file."
@@ -2884,6 +3300,14 @@ msgstr "Langue"
 #: src/view.rs
 msgid "Spelling"
 msgstr "Orthographe"
+
+#: src/view.rs
+msgid "Insert snippet"
+msgstr "Insérer un extrait"
+
+#: src/view.rs
+msgid "Manage plugins…"
+msgstr "Gérer les extensions…"
 
 #: src/view.rs
 msgid "Help"

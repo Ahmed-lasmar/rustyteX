@@ -207,7 +207,7 @@ fn parts_of_very_long_files() {
         });
     });
     let mut speller = Speller::default();
-    speller.set_language(Language::French, || {});
+    speller.set_language(Language::French, None, || {});
     let started = Instant::now();
     while !speller.poll() && started.elapsed() < PATIENCE {
         std::thread::sleep(Duration::from_millis(20));

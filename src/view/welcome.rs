@@ -143,6 +143,7 @@ impl App {
 /// Pictures of all templates to choose from.
 pub struct Gallery {
     templates: Vec<Template>,
+    extra: Vec<Template>,
     /// The folder of the chosen one.
     chosen: String,
     pictures: HashMap<String, Option<egui::TextureHandle>>,
@@ -151,8 +152,10 @@ pub struct Gallery {
 }
 
 impl Gallery {
-    pub fn new(chosen: &str) -> Self {
-        Self { templates: templates::all(), chosen: chosen.to_owned(), pictures: HashMap::new(), looked: Instant::now() }
+    pub fn with_extra(chosen: &str, extra: Vec<Template>) -> Self {
+        let mut templates = templates::all();
+        templates.extend(extra.iter().cloned());
+        Self { templates, extra, chosen: chosen.to_owned(), pictures: HashMap::new(), looked: Instant::now() }
     }
 
     pub fn chosen(&self) -> &Template {
@@ -164,8 +167,11 @@ impl Gallery {
         const COLUMNS: usize = 5;
         // Somebody may just have put a new one into the folder.
         if self.looked.elapsed() > Duration::from_secs(1) {
+            let mut templates = templates::all();
+            templates.extend(self.extra.iter().cloned());
             *self = Self {
-                templates: templates::all(),
+                templates,
+                extra: std::mem::take(&mut self.extra),
                 looked: Instant::now(),
                 chosen: self.chosen.clone(),
                 pictures: std::mem::take(&mut self.pictures),

@@ -2,6 +2,7 @@
 
 mod files;
 mod pictures;
+mod plugins;
 mod preview;
 mod sharing;
 mod speed;

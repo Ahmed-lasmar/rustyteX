@@ -1,0 +1,6 @@
+id: academic-starter
+name: Academic Starter Pack
+version: 1.0.0
+tier: assets
+kind: pack
+summary: Adds a Conference Abstract template, Spanish spell-check dictionary, and academic snippets.
