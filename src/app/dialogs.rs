@@ -209,6 +209,57 @@ impl App {
             if ui.checkbox(&mut self.cfg.check_updates, t!("Check for updates at startup")).changed() {
                 save_config(&self.cfg);
             }
+            ui.add_space(4.0);
+            let mut check_now = false;
+            let mut start_update = false;
+            let kind = self.effective_install_kind();
+            let status = self.update_status.clone();
+            match &status {
+                update::Status::Checking => {
+                    ui.horizontal(|ui| {
+                        ui.add(egui::Spinner::new().size(14.0));
+                        ui.label(RichText::new(t!("Checking for updates…")).weak());
+                    });
+                }
+                update::Status::Downloading { version, .. } => {
+                    ui.label(RichText::new(t!("Downloading rustyteX {version}…", version)).weak());
+                }
+                update::Status::Installing(version) => {
+                    ui.label(RichText::new(t!("Installing rustyteX {version}…", version)).weak());
+                }
+                _ => {
+                    if let Some(version) = self.update.clone() {
+                        ui.horizontal(|ui| {
+                            ui.label(t!("rustyteX {version} is available", version));
+                            if kind.supports_in_app() {
+                                start_update = theme::primary_button(ui, true, t!("Update")).clicked();
+                            } else if ui.button(t!("Download")).clicked() {
+                                ui.ctx().open_url(egui::OpenUrl::new_tab(update::RELEASES_URL));
+                            }
+                        });
+                    } else {
+                        ui.horizontal(|ui| {
+                            check_now = ui.button(t!("Check for updates")).clicked();
+                            match &status {
+                                update::Status::UpToDate => {
+                                    ui.label(RichText::new(t!("You have the latest version.")).weak());
+                                }
+                                update::Status::CheckFailed(message) => {
+                                    ui.label(RichText::new(message).color(ui.visuals().error_fg_color));
+                                }
+                                _ => {}
+                            }
+                        });
+                    }
+                }
+            }
+            if check_now {
+                self.check_updates_manual(ctx);
+            }
+            if start_update {
+                self.show_about = false;
+                self.start_update(ctx);
+            }
             ui.add_space(8.0);
             ui.separator();
             if let Some(bin) = &self.texbin {

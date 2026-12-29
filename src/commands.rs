@@ -84,6 +84,7 @@ impl App {
         add(t!("Open folder"), "Ctrl+O", TopAction::OpenFolder);
         add(t!("Import ZIP"), "", TopAction::ImportZip);
         add(t!("Clone from GitHub"), "", TopAction::Clone);
+        add(t!("Check for updates"), "", TopAction::CheckUpdates);
         add(t!("Report a problem"), "", TopAction::Report);
         add(t!("About rustyteX"), "", TopAction::About);
         if let Some(project) = &self.project {

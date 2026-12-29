@@ -64,31 +64,79 @@ impl App {
     }
 
     pub fn update_banner(&mut self, ui: &mut egui::Ui) {
-        if let Some(found) = self.update_rx.as_ref().and_then(|rx| rx.try_recv().ok()) {
-            self.update_rx = None;
-            self.show_update = found.is_some();
-            self.update = found;
-        }
         let Some(version) = self.update.clone() else {
             return;
         };
         let p = &self.colors();
+        let kind = self.effective_install_kind();
         let mut open = self.show_update;
         let mut later = false;
+        let mut start = false;
+        let mut cancel = false;
+        let mut open_browser = false;
+        let status = self.update_status.clone();
         let frame = Frame::new().fill(p.raised).inner_margin(Margin::symmetric(14, 0));
         egui::Panel::top("update_banner").exact_size(40.0).frame(frame).show_collapsible(ui, &mut open, |ui| {
-            ui.horizontal_centered(|ui| {
-                ui.label(semibold(t!("rustyteX {version} is available", version)));
-                ui.label(RichText::new(t!("You have {version}", version = env!("CARGO_PKG_VERSION"))).color(p.muted));
-                ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                    later = ui.button(t!("Later")).clicked();
-                    if ui.button(t!("Download")).clicked() {
-                        ui.ctx().open_url(egui::OpenUrl::new_tab(update::RELEASES_URL));
+            ui.horizontal_centered(|ui| match &status {
+                update::Status::Downloading { version, downloaded, total } => {
+                    ui.label(semibold(t!("Downloading rustyteX {version}…", version)));
+                    let mb = |bytes: u64| lang::decimal(bytes as f64 / (1024.0 * 1024.0), 1);
+                    if let Some(total) = total {
+                        let frac = (*downloaded as f32 / *total as f32).clamp(0.0, 1.0);
+                        ui.add(egui::ProgressBar::new(frac).desired_width(140.0).show_percentage());
+                        ui.label(RichText::new(format!("{} / {} MB", mb(*downloaded), mb(*total))).color(p.muted));
+                    } else {
+                        ui.add(egui::Spinner::new().size(14.0));
+                        ui.label(RichText::new(format!("{} MB", mb(*downloaded))).color(p.muted));
                     }
-                });
+                    ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                        cancel = ui.button(t!("Cancel")).clicked();
+                    });
+                }
+                update::Status::Installing(version) => {
+                    ui.add(egui::Spinner::new().size(14.0));
+                    ui.label(semibold(t!("Installing rustyteX {version}…", version)));
+                    if cfg!(target_os = "linux") {
+                        ui.label(RichText::new(t!("Your system may ask for your password.")).color(p.muted));
+                    }
+                }
+                update::Status::Failed { message, .. } => {
+                    ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                        later = ui.button(t!("Later")).clicked();
+                        open_browser = ui.button(t!("Download")).clicked();
+                        start = theme::primary_button(ui, true, t!("Try again")).clicked();
+                        ui.with_layout(Layout::left_to_right(Align::Center), |ui| {
+                            ui.add(egui::Label::new(RichText::new(message).color(p.error)).truncate()).on_hover_text(message);
+                        });
+                    });
+                }
+                _ => {
+                    ui.label(semibold(t!("rustyteX {version} is available", version)));
+                    ui.label(RichText::new(t!("You have {version}", version = env!("CARGO_PKG_VERSION"))).color(p.muted));
+                    ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                        later = ui.button(t!("Later")).clicked();
+                        if kind.supports_in_app() {
+                            start = theme::primary_button(ui, true, t!("Update")).clicked();
+                        } else {
+                            open_browser = ui.button(t!("Download")).clicked();
+                        }
+                    });
+                }
             });
         });
+        if open_browser {
+            ui.ctx().open_url(egui::OpenUrl::new_tab(update::RELEASES_URL));
+        }
+        if start {
+            self.start_update(ui.ctx());
+        }
+        if cancel {
+            self.cancel_update();
+        }
         self.show_update = open && !later;
+        if later && matches!(self.update_status, update::Status::Failed { .. }) {
+            self.update_status = update::Status::Idle;
+        }
     }
 }
 

@@ -117,6 +117,50 @@ fn update_banner_can_be_dismissed() {
 }
 
 #[test]
+fn update_banner_shows_states_and_about_checks_updates() {
+    let (dir, mut ui) = open_app("update-states");
+    ui.state_mut().test_install_kind = Some(update::InstallKind::LinuxDeb);
+    ui.state_mut().update = Some("9.9.9".into());
+    ui.state_mut().show_update = true;
+    ui.run_steps(20);
+    assert!(ui.query_by_role_and_label(Role::Button, "Update").is_some());
+    assert!(ui.query_by_role_and_label(Role::Button, "Later").is_some());
+
+    // Downloading state shows progress and Cancel button.
+    ui.state_mut().update_status =
+        update::Status::Downloading { version: "9.9.9".into(), downloaded: 50 * 1024 * 1024, total: Some(200 * 1024 * 1024) };
+    ui.run_steps(5);
+    assert!(ui.query_by_label("Downloading rustyteX 9.9.9…").is_some());
+    assert!(ui.query_by_role_and_label(Role::Button, "Cancel").is_some());
+
+    // Installing state shows status label.
+    ui.state_mut().update_status = update::Status::Installing("9.9.9".into());
+    ui.run_steps(5);
+    assert!(ui.query_by_label("Installing rustyteX 9.9.9…").is_some());
+
+    // Failed state offers Try again and browser Download fallback.
+    ui.state_mut().update_status = update::Status::Failed { version: "9.9.9".into(), message: "Network lost".into() };
+    ui.run_steps(5);
+    assert!(ui.query_by_label("Network lost").is_some());
+    assert!(ui.query_by_role_and_label(Role::Button, "Try again").is_some());
+    assert!(ui.query_by_role_and_label(Role::Button, "Download").is_some());
+
+    // Dismissing resets failed status, and About shows Check for updates / Up to date.
+    ui.get_by_label("Later").click();
+    ui.run_steps(10);
+    assert_eq!(ui.state().update_status, update::Status::Idle);
+    ui.state_mut().update = None;
+    ui.state_mut().update_status = update::Status::UpToDate;
+    ui.state_mut().show_about = true;
+    ui.run_steps(5);
+    assert!(ui.query_by_label("You have the latest version.").is_some());
+    assert!(ui.query_by_role_and_label(Role::Button, "Check for updates").is_some());
+    ui.get_by_label("Close").click();
+    ui.run_steps(3);
+    let _ = fs::remove_dir_all(dir);
+}
+
+#[test]
 fn theme_switch_changes_colors_gradually() {
     let (dir, mut ui) = open_app("theme");
     ui.get_by_label("Dark theme").click();
