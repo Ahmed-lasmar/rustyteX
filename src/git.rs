@@ -12,6 +12,8 @@ pub enum Host {
     #[default]
     GitHub,
     GitLab,
+    Overleaf,
+    Generic,
 }
 
 impl Host {
@@ -19,6 +21,8 @@ impl Host {
         match self {
             Self::GitHub => "GitHub",
             Self::GitLab => "GitLab",
+            Self::Overleaf => "Overleaf",
+            Self::Generic => "Git",
         }
     }
 
@@ -26,6 +30,8 @@ impl Host {
         match self {
             Self::GitHub => "https://github.com/name/project",
             Self::GitLab => "https://gitlab.com/name/project",
+            Self::Overleaf => "https://git.overleaf.com/1234567890abcdef",
+            Self::Generic => "https://example.com/name/project.git",
         }
     }
 
@@ -33,13 +39,17 @@ impl Host {
         match self {
             Self::GitHub => ("github.com/new", "https://github.com/new"),
             Self::GitLab => ("gitlab.com/projects/new", "https://gitlab.com/projects/new"),
+            Self::Overleaf => ("overleaf.com", "https://www.overleaf.com"),
+            Self::Generic => ("github.com/new", "https://github.com/new"),
         }
     }
 
-    /// Detects GitHub or GitLab from a remote address, including self-hosted GitLab servers.
+    /// Detects GitHub, GitLab, Overleaf, or another Git host from a remote address.
     pub fn from_remote(address: Option<&str>) -> Option<Self> {
         let host = server_host(address?)?.to_ascii_lowercase();
-        if host.split('.').any(|label| label.contains("gitlab")) {
+        if host.split('.').any(|label| label.contains("overleaf")) {
+            Some(Self::Overleaf)
+        } else if host.split('.').any(|label| label.contains("gitlab")) {
             Some(Self::GitLab)
         } else if host.split('.').any(|label| label.contains("github")) {
             Some(Self::GitHub)
@@ -303,6 +313,8 @@ pub fn check_address_for(address: &str, host: Host) -> Result<String, String> {
     let example = match host {
         Host::GitHub => t!("Enter an address such as https://github.com/name/project"),
         Host::GitLab => t!("Enter an address such as https://gitlab.com/name/project"),
+        Host::Overleaf => t!("Enter an address such as https://git.overleaf.com/1234567890abcdef"),
+        Host::Generic => t!("Enter a valid HTTPS or SSH Git repository address"),
     };
     let strange = |c: char| c.is_whitespace() || c.is_control() || "\\\"<>|*".contains(c);
     if raw.contains(strange) {
@@ -311,8 +323,7 @@ pub fn check_address_for(address: &str, host: Host) -> Result<String, String> {
     let shorthand = !raw.contains("://")
         && raw.split_once('/').is_some_and(|(server, path)| {
             let lower = server.to_ascii_lowercase();
-            let known = lower == "github.com"
-                || lower == "gitlab.com"
+            let known = matches!(lower.as_str(), "github.com" | "gitlab.com" | "git.overleaf.com" | "codeberg.org" | "bitbucket.org")
                 || (lower.starts_with("gitlab.") && lower.len() > "gitlab.".len() && !lower.ends_with('.'));
             known && !path.is_empty() && !server.contains([':', '@', '?', '#'])
         });
@@ -515,9 +526,13 @@ mod tests {
         assert_eq!(Host::from_remote(Some("git@gitlab.inria.fr:team/paper.git")), Some(Host::GitLab));
         assert_eq!(Host::from_remote(Some("ssh://git@gitlab.example.edu:2222/a/b.git")), Some(Host::GitLab));
         assert_eq!(Host::from_remote(Some("https://github.com/a/b")), Some(Host::GitHub));
+        assert_eq!(Host::from_remote(Some("https://git.overleaf.com/1234567890")), Some(Host::Overleaf));
         assert_eq!(Host::from_remote(Some("https://git.university.edu/a/b")), None);
         assert_eq!(Host::from_remote(Some("https://example.com/gitlab/project")), None);
         assert_eq!(Host::from_remote(None), None);
+        assert_eq!(check_address("https://codeberg.org/user/paper.git").unwrap(), "https://codeberg.org/user/paper.git");
+        assert_eq!(check_address("https://git.overleaf.com/abcdef123456").unwrap(), "https://git.overleaf.com/abcdef123456");
+        assert!(check_address_for("bad", Host::Generic).unwrap_err().contains("HTTPS or SSH"));
     }
 
     #[test]

@@ -19,6 +19,58 @@ fn damaged() -> String {
     t!("it is damaged or incomplete. Download it again").to_owned()
 }
 
+/// Unpacks a ZIP file into the exact `target` folder (creating it if needed). If the archive
+/// contains a single top-level directory, its contents are unwrapped directly into `target`.
+pub fn import_into(zip: &Path, target: &Path) -> Result<(PathBuf, usize), String> {
+    let name = zip.file_name().unwrap_or_default().to_string_lossy().into_owned();
+    let failed = |why: String| t!("Could not open {name}: {why}.", name, why);
+    let mut file = patiently(|| File::open(zip)).map_err(|e| failed(reason(&e)))?;
+    let mut start = Vec::new();
+    (&file).take(400).read_to_end(&mut start).and_then(|_| file.rewind()).map_err(|e| failed(reason(&e)))?;
+    if let Some(other) = disguise(&start) {
+        return Err(failed(other.to_owned()));
+    }
+    let mut archive = ZipArchive::new(file).map_err(|e| failed(explain(&e)))?;
+    let create = |dir: &Path| {
+        fs::create_dir_all(dir)
+            .map_err(|e| t!("Could not create the folder {folder}: {reason}.", folder = dir.display(), reason = reason(&e)))
+    };
+    let parent = target.parent().unwrap_or(target);
+    create(parent)?;
+    let staging = unique_dir(parent, ".rustytex-import-tmp");
+    create(&staging)?;
+    match unpack(&mut archive, &staging) {
+        Ok(renamed) => {
+            let children: Vec<PathBuf> = fs::read_dir(&staging).into_iter().flatten().flatten().map(|e| e.path()).collect();
+            let source = match &children[..] {
+                [only] if only.is_dir() => only.clone(),
+                _ => staging.clone(),
+            };
+            let result = if !target.exists() {
+                fs::rename(&source, target)
+                    .map_err(|e| t!("Could not create the folder {folder}: {reason}.", folder = target.display(), reason = reason(&e)))
+            } else {
+                // Target exists and is empty: move entries inside it.
+                create(target).and_then(|()| {
+                    for entry in fs::read_dir(&source).into_iter().flatten().flatten() {
+                        let dest = target.join(entry.file_name());
+                        fs::rename(entry.path(), &dest).map_err(|e| {
+                            t!("Could not create the folder {folder}: {reason}.", folder = dest.display(), reason = reason(&e))
+                        })?;
+                    }
+                    Ok(())
+                })
+            };
+            let _ = fs::remove_dir_all(&staging);
+            result.map(|()| (target.to_path_buf(), renamed))
+        }
+        Err(why) => {
+            let _ = fs::remove_dir_all(&staging);
+            Err(failed(why))
+        }
+    }
+}
+
 /// Unpacks a ZIP file into a new folder in `workspace`. Returns the folder of the project, and how
 /// many files got another name.
 pub fn import(zip: &Path, workspace: &Path) -> Result<(PathBuf, usize), String> {

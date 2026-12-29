@@ -354,12 +354,16 @@ fn gitlab_clone_connect_and_sync_ui() {
         app,
     );
     ui.run_steps(5);
-    ui.get_by_role_and_label(Role::Button, "Clone from GitLab").click();
+    ui.get_by_role_and_label(Role::Button, "Clone Git repository").click();
     ui.run_steps(5);
-    assert!(ui.query_by_role_and_label(Role::Label, "Clone from GitLab").is_some());
-    ui.get_by_role_and_label(Role::TextInput, "Address").focus();
+    assert!(ui.query_by_role_and_label(Role::Label, "Clone Git repository").is_some());
+    ui.get_by_role_and_label(Role::TextInput, "Repository URL").focus();
     ui.run_steps(2);
     ui.event(Event::Text("https://gitlab.com/my-group".into()));
+    ui.run_steps(2);
+    ui.get_by_role_and_label(Role::TextInput, "Folder name").focus();
+    ui.run_steps(2);
+    ui.event(Event::Text("my-group".into()));
     ui.run_steps(2);
     ui.get_by_role_and_label(Role::Button, "Clone").click();
     ui.run_steps(3);
@@ -378,7 +382,7 @@ fn gitlab_clone_connect_and_sync_ui() {
     ui.run_steps(3);
     assert!(ui.query_by_label("gitlab.com/projects/new").is_some());
     assert!(ui.query_by_label("Keep this project on GitLab to have a backup and to work on it with others.").is_some());
-    ui.get_by_label("Close").click();
+    ui.get_all_by_label("Close").next().unwrap().click();
     ui.run_steps(3);
 
     // A repository with a GitLab origin switches the top bar and sync dialog to GitLab.

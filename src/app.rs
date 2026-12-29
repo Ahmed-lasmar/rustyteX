@@ -11,7 +11,7 @@ pub use actions::TopAction;
 #[cfg(test)]
 pub use compiling::COMPLETE_EVERY;
 pub use compiling::{no_tex_help, News};
-pub use dialogs::Dialog;
+pub use dialogs::{Dialog, ImportZipForm};
 pub use open_project::ProjectState;
 pub use pages::{page_column, render_width, PdfState, Zoom, PAGE_GAP};
 
@@ -701,11 +701,36 @@ impl App {
     pub fn import(&mut self, zip: &Path, ctx: &egui::Context) {
         let text = t!("Importing {name}…", name = zip.file_name().unwrap_or_default().to_string_lossy());
         let zip = zip.to_owned();
-        let workspace = if cfg!(test) { zip.with_extension("imported") } else { project::default_workspace() };
+        let workspace = if cfg!(test) { zip.with_extension("imported") } else { project::active_workspace(&self.cfg) };
         self.work(
             ctx,
             text,
             move || archive::import(&zip, &workspace),
+            |app, ctx, result| match result {
+                Ok((dir, renamed)) => {
+                    if app.open_project(dir, ctx, true) {
+                        let note = match renamed {
+                            0 => t!("Project imported from ZIP").to_owned(),
+                            1 => t!("Project imported. One file has a new name, because Windows does not allow the old one").into(),
+                            n => {
+                                t!("Project imported. {count} files have new names, because Windows does not allow the old ones", count = n)
+                            }
+                        };
+                        app.toast(note, false);
+                    }
+                }
+                Err(e) => app.toast(e, true),
+            },
+        );
+    }
+
+    pub fn import_into(&mut self, zip: &Path, target: PathBuf, ctx: &egui::Context) {
+        let text = t!("Importing {name}…", name = zip.file_name().unwrap_or_default().to_string_lossy());
+        let zip = zip.to_owned();
+        self.work(
+            ctx,
+            text,
+            move || archive::import_into(&zip, &target),
             |app, ctx, result| match result {
                 Ok((dir, renamed)) => {
                     if app.open_project(dir, ctx, true) {
@@ -879,7 +904,11 @@ impl App {
         let dropped = ctx.input(|i| i.raw.dropped_files.first().map(|f| f.path().to_path_buf()));
         let images = self.take_images(&ctx);
         if let Some(path) = dropped.filter(|_| !images) {
-            self.open_path(&path, &ctx);
+            if path.is_file() && path.extension().is_some_and(|e| e.eq_ignore_ascii_case("zip")) {
+                self.dialog = Dialog::ImportZip(ImportZipForm::new(&self.cfg, Some(path)));
+            } else {
+                self.open_path(&path, &ctx);
+            }
         }
 
         if self.recompile && self.project.is_some() && (self.compile_rx.is_none() || self.should_stop()) {

@@ -52,6 +52,7 @@ impl App {
         let mut goto = None;
         let mut clicked: Option<(String, bool)> = None;
         let mut new_file = false;
+        let mut open_folder = false;
         egui::Panel::left("files_panel")
             .resizable(true)
             .default_size(220.0)
@@ -63,6 +64,7 @@ impl App {
                 ui.allocate_ui_with_layout(vec2(ui.available_width(), BAR_HEIGHT), Layout::right_to_left(Align::Center), |ui| {
                     ui.add_space(6.0);
                     new_file = icon_button(ui, icon::PLUS, t!("New file"), self.project.is_some()).clicked();
+                    open_folder = icon_button(ui, icon::FOLDER_OPEN, t!("Open project folder"), self.project.is_some()).clicked();
                     ui.with_layout(Layout::left_to_right(Align::Center), |ui| {
                         ui.add_space(14.0);
                         ui.label(semibold(t!("Files")));
@@ -165,6 +167,9 @@ impl App {
         }
         if new_file {
             self.handle_action(TopAction::NewFile, ctx);
+        }
+        if open_folder {
+            self.handle_action(TopAction::OpenProjectFolder, ctx);
         }
     }
 }

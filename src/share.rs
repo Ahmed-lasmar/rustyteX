@@ -41,6 +41,7 @@ pub struct Person {
 pub struct Share {
     session: Session,
     root: PathBuf,
+    save_in: PathBuf,
     docs: HashMap<String, Doc>,
     /// Size and time of the pictures that everyone has.
     pictures: HashMap<String, Option<(u64, std::time::SystemTime)>>,
@@ -60,6 +61,7 @@ pub struct ShareForm {
     name: String,
     relay: String,
     invitation: String,
+    save_in: String,
     error: Option<String>,
     working: Option<Receiver<Result<(Session, Files), String>>>,
     use_relay: bool,
@@ -74,7 +76,8 @@ impl ShareForm {
         let user = || std::env::var(if cfg!(windows) { "USERNAME" } else { "USER" }).unwrap_or_default();
         let name = if cfg.name.is_empty() { user() } else { cfg.name.clone() };
         let relay = cfg.relay.clone();
-        Self { name, use_relay: !relay.is_empty(), relay, invitation: String::new(), error: None, working: None, contents: None }
+        let save_in = project::active_workspace(cfg).display().to_string();
+        Self { name, use_relay: !relay.is_empty(), relay, invitation: String::new(), save_in, error: None, working: None, contents: None }
     }
 }
 
@@ -167,7 +170,11 @@ impl App {
             match result {
                 Ok((session, files)) => {
                     let hosting = session.hosting;
-                    self.start_session(session, files);
+                    let save_in = PathBuf::from(form.save_in.trim());
+                    if !hosting && !save_in.as_os_str().is_empty() {
+                        project::remember_workspace(&mut self.cfg, &save_in);
+                    }
+                    self.start_session(session, files, save_in);
                     if !hosting {
                         return false;
                     }
@@ -181,7 +188,9 @@ impl App {
         let mut copy = None;
         let (mut start, mut join) = (false, false);
         let response = theme::dialog(ctx, "Share").show(ctx, |ui| {
-            theme::dialog_title(ui, t!("Work together"), 460.0);
+            if theme::dialog_header(ui, t!("Work together"), 480.0) {
+                close = true;
+            }
             if let Some(share) = &self.share {
                 if share.session.hosting {
                     let invitation = share.session.invitation.to_string();
@@ -254,6 +263,10 @@ impl App {
                 ui.label(semibold(t!("Join someone else's project")));
                 ui.add_space(4.0);
                 field(ui, t!("Invitation"), "192.168.1.5:47600#…", &mut form.invitation);
+                if let Some(picked) = crate::placement::location_row(ui, t!("Save copy in"), &mut form.save_in, &self.cfg, "share") {
+                    form.save_in = picked.display().to_string();
+                }
+                ui.add_space(8.0);
                 join = ui.add_enabled(idle && named, egui::Button::new(t!("Join"))).clicked();
             }
             if let Some(error) = &form.error {
@@ -262,7 +275,7 @@ impl App {
             }
             ui.add_space(14.0);
             theme::dialog_buttons(ui, |ui| {
-                close = ui.button(t!("Close")).clicked();
+                close |= ui.button(t!("Close")).clicked();
                 if let Some(share) = &self.share {
                     leave = ui.button(if share.session.hosting { t!("Stop sharing") } else { t!("Leave") }).clicked();
                 }
@@ -335,8 +348,17 @@ impl App {
     }
 
     /// Takes part in a session. The host passes the files that it gave to the server.
-    fn start_session(&mut self, session: Session, files: Files) {
+    fn start_session(&mut self, session: Session, files: Files, save_in: PathBuf) {
         let root = self.project.as_ref().filter(|_| session.hosting).map(|p| p.root.clone()).unwrap_or_default();
+        let save_in = if save_in.as_os_str().is_empty() {
+            if cfg!(test) {
+                std::env::temp_dir()
+            } else {
+                project::active_workspace(&self.cfg)
+            }
+        } else {
+            save_in
+        };
         let mut docs = HashMap::new();
         let mut pictures = HashMap::new();
         for (path, bytes) in files {
@@ -350,6 +372,7 @@ impl App {
         self.share = Some(Share {
             session,
             root,
+            save_in,
             docs,
             pictures,
             people: BTreeMap::new(),
@@ -540,7 +563,7 @@ impl App {
                 share.missing = files;
                 if !share.session.hosting {
                     let name = project::sanitize_project_name(&project).unwrap_or_else(|_| t!("Project").into());
-                    let parent = if cfg!(test) { std::env::temp_dir() } else { project::default_workspace() };
+                    let parent = if cfg!(test) { std::env::temp_dir() } else { share.save_in.clone() };
                     share.root = project::unique_dir(&parent, &t!("{name} (shared)", name));
                     fs::create_dir_all(&share.root)
                         .map_err(|e| t!("Could not create a folder for the project: {reason}.", reason = store::reason(&e)))?;
@@ -752,7 +775,7 @@ impl App {
     #[cfg(test)]
     pub fn begin_session(&mut self, session: Session, host: bool) {
         let files = if host { self.shareable_files() } else { Vec::new() };
-        self.start_session(session, files);
+        self.start_session(session, files, std::env::temp_dir());
     }
 
     #[cfg(test)]
