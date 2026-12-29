@@ -40,7 +40,7 @@ pub enum TopAction {
     CloseTab,
     Tool(tools::Tool),
     Git,
-    Clone,
+    Clone(git::Host),
     Share,
 }
 
@@ -170,7 +170,7 @@ impl App {
             TopAction::Tool(tool) => self.run_tool(tool, ctx),
             TopAction::Share => self.dialog = Dialog::Share(share::ShareForm::new(&self.cfg)),
             TopAction::Git => self.open_git(ctx),
-            TopAction::Clone => self.dialog = Dialog::Clone(sync::CloneForm::new()),
+            TopAction::Clone(host) => self.dialog = Dialog::Clone(sync::CloneForm::new(host)),
             TopAction::Quit => {
                 save_config(&self.cfg);
                 ctx.send_viewport_cmd(egui::ViewportCommand::Close);

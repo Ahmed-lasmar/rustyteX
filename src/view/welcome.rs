@@ -272,7 +272,10 @@ fn welcome_start(ui: &mut egui::Ui, p: &Palette, action: &mut Option<TopAction>)
         *action = Some(TopAction::Share);
     }
     if welcome_row(ui, p, icon::BRANCH, t!("Clone from GitHub"), None).clicked() {
-        *action = Some(TopAction::Clone);
+        *action = Some(TopAction::Clone(git::Host::GitHub));
+    }
+    if welcome_row(ui, p, icon::BRANCH, t!("Clone from GitLab"), None).clicked() {
+        *action = Some(TopAction::Clone(git::Host::GitLab));
     }
 }
 

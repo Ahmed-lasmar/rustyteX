@@ -561,6 +561,10 @@ msgstr "Travailler à plusieurs"
 msgid "Sync with GitHub"
 msgstr "Synchroniser avec GitHub"
 
+#: src/commands.rs src/sync.rs
+msgid "Sync with GitLab"
+msgstr "Synchroniser avec GitLab"
+
 #: src/commands.rs src/tools.rs src/view.rs
 msgid "Save"
 msgstr "Enregistrer"
@@ -616,6 +620,10 @@ msgstr "Importer un ZIP"
 #: src/commands.rs src/sync.rs src/view/welcome.rs
 msgid "Clone from GitHub"
 msgstr "Cloner depuis GitHub"
+
+#: src/commands.rs src/sync.rs src/view/welcome.rs
+msgid "Clone from GitLab"
+msgstr "Cloner depuis GitLab"
 
 #: src/commands.rs src/report.rs
 msgid "Report a problem"
@@ -846,6 +854,10 @@ msgstr "Conflit"
 #: src/git.rs
 msgid "Enter an address such as https://github.com/name/project"
 msgstr "Entrez une adresse comme https://github.com/nom/projet"
+
+#: src/git.rs
+msgid "Enter an address such as https://gitlab.com/name/project"
+msgstr "Entrez une adresse comme https://gitlab.com/nom/projet"
 
 #: src/git.rs
 msgid "Remove the user name and password from the address. Git asks you to sign in."
@@ -2046,8 +2058,28 @@ msgid "This file is damaged."
 msgstr "Ce fichier est endommagé."
 
 #: src/sync.rs
+msgid "Pushed to GitHub"
+msgstr "Envoyé sur GitHub"
+
+#: src/sync.rs
+msgid "Pushed to GitLab"
+msgstr "Envoyé sur GitLab"
+
+#: src/sync.rs
+msgid "Up to date with GitHub"
+msgstr "À jour avec GitHub"
+
+#: src/sync.rs
+msgid "Up to date with GitLab"
+msgstr "À jour avec GitLab"
+
+#: src/sync.rs
 msgid "Syncing with GitHub needs the free program Git, which is not installed yet."
 msgstr "Pour synchroniser avec GitHub, il faut le programme gratuit Git, qui n’est pas encore installé."
+
+#: src/sync.rs
+msgid "Syncing with GitLab needs the free program Git, which is not installed yet."
+msgstr "Pour synchroniser avec GitLab, il faut le programme gratuit Git, qui n’est pas encore installé."
 
 #: src/sync.rs
 msgid "Install Git"
@@ -2074,14 +2106,28 @@ msgid "Checking GitHub…"
 msgstr "Consultation de GitHub…"
 
 #: src/sync.rs
+msgid "Checking GitLab…"
+msgstr "Consultation de GitLab…"
+
+#: src/sync.rs
 msgid "GitHub: {count} file not committed"
 msgid_plural "GitHub: {count} files not committed"
 msgstr[0] "GitHub : {count} fichier sans commit"
 msgstr[1] "GitHub : {count} fichiers sans commit"
 
 #: src/sync.rs
+msgid "GitLab: {count} file not committed"
+msgid_plural "GitLab: {count} files not committed"
+msgstr[0] "GitLab : {count} fichier sans commit"
+msgstr[1] "GitLab : {count} fichiers sans commit"
+
+#: src/sync.rs
 msgid "GitHub: there are new changes to pull"
 msgstr "GitHub : il y a de nouvelles modifications à récupérer (Pull)"
+
+#: src/sync.rs
+msgid "GitLab: there are new changes to pull"
+msgstr "GitLab : il y a de nouvelles modifications à récupérer (Pull)"
 
 #: src/sync.rs
 msgid "GitHub: {count} commit not pushed"
@@ -2090,8 +2136,18 @@ msgstr[0] "GitHub : {count} commit pas encore envoyé"
 msgstr[1] "GitHub : {count} commits pas encore envoyés"
 
 #: src/sync.rs
+msgid "GitLab: {count} commit not pushed"
+msgid_plural "GitLab: {count} commits not pushed"
+msgstr[0] "GitLab : {count} commit pas encore envoyé"
+msgstr[1] "GitLab : {count} commits pas encore envoyés"
+
+#: src/sync.rs
 msgid "GitHub: everything is saved"
 msgstr "GitHub : tout est enregistré"
+
+#: src/sync.rs
+msgid "GitLab: everything is saved"
+msgstr "GitLab : tout est enregistré"
 
 #: src/sync.rs
 msgid "Installing Git…"
@@ -2104,6 +2160,10 @@ msgstr "Git est installé"
 #: src/sync.rs
 msgid "Keep this project on GitHub to have a backup and to work on it with others."
 msgstr "Gardez ce projet sur GitHub pour avoir une sauvegarde et y travailler avec d’autres personnes."
+
+#: src/sync.rs
+msgid "Keep this project on GitLab to have a backup and to work on it with others."
+msgstr "Gardez ce projet sur GitLab pour avoir une sauvegarde et y travailler avec d’autres personnes."
 
 #: src/sync.rs
 msgid "1. Create an empty repository"
@@ -2162,12 +2222,20 @@ msgid "Your email"
 msgstr "Votre e-mail"
 
 #: src/sync.rs
-msgid "Pushed to GitHub"
-msgstr "Envoyé sur GitHub"
-
-#: src/sync.rs
 msgid "Changes committed"
 msgstr "Commit effectué"
+
+#: src/sync.rs
+msgid "{count} new commit to pull from GitHub."
+msgid_plural "{count} new commits to pull from GitHub."
+msgstr[0] "{count} nouveau commit à récupérer depuis GitHub."
+msgstr[1] "{count} nouveaux commits à récupérer depuis GitHub."
+
+#: src/sync.rs
+msgid "{count} new commit to pull from GitLab."
+msgid_plural "{count} new commits to pull from GitLab."
+msgstr[0] "{count} nouveau commit à récupérer depuis GitLab."
+msgstr[1] "{count} nouveaux commits à récupérer depuis GitLab."
 
 #: src/sync.rs
 msgid "Saved only on this computer."
@@ -2178,20 +2246,22 @@ msgid "This branch is not on GitHub yet."
 msgstr "Cette branche n’est pas encore sur GitHub."
 
 #: src/sync.rs
+msgid "This branch is not on GitLab yet."
+msgstr "Cette branche n’est pas encore sur GitLab."
+
+#: src/sync.rs
 msgid "Up to date with GitHub."
 msgstr "À jour avec GitHub."
+
+#: src/sync.rs
+msgid "Up to date with GitLab."
+msgstr "À jour avec GitLab."
 
 #: src/sync.rs
 msgid "{count} commit not pushed yet."
 msgid_plural "{count} commits not pushed yet."
 msgstr[0] "{count} commit pas encore envoyé."
 msgstr[1] "{count} commits pas encore envoyés."
-
-#: src/sync.rs
-msgid "{count} new commit to pull from GitHub."
-msgid_plural "{count} new commits to pull from GitHub."
-msgstr[0] "{count} nouveau commit à récupérer depuis GitHub."
-msgstr[1] "{count} nouveaux commits à récupérer depuis GitHub."
 
 #: src/sync.rs
 msgid "No changes since the last commit."
@@ -2246,10 +2316,6 @@ msgstr "Pull"
 #: src/sync.rs
 msgid "Pulling…"
 msgstr "Récupération (Pull)…"
-
-#: src/sync.rs
-msgid "Up to date with GitHub"
-msgstr "À jour avec GitHub"
 
 #: src/sync.rs
 msgid "Folder for the copy"
@@ -2760,6 +2826,10 @@ msgid "Clone from GitHub…"
 msgstr "Cloner depuis GitHub…"
 
 #: src/view.rs
+msgid "Clone from GitLab…"
+msgstr "Cloner depuis GitLab…"
+
+#: src/view.rs
 msgid "Export PDF…"
 msgstr "Exporter le PDF…"
 
@@ -2770,6 +2840,10 @@ msgstr "Travailler à plusieurs…"
 #: src/view.rs
 msgid "Sync with GitHub…"
 msgstr "Synchroniser avec GitHub…"
+
+#: src/view.rs
+msgid "Sync with GitLab…"
+msgstr "Synchroniser avec GitLab…"
 
 #: src/view.rs
 msgid "Export project as ZIP…"

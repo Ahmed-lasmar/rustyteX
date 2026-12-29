@@ -1,4 +1,4 @@
-// Git and GitHub: status, commit, push, pull and clone, through the installed git program.
+// Git, GitHub and GitLab: status, commit, push, pull and clone, through the installed git program.
 // Git's own credential manager signs the user in, so passwords never pass through this app.
 
 use std::path::{Path, PathBuf};
@@ -6,6 +6,70 @@ use std::process::Stdio;
 
 use crate::compile::quiet_command;
 use crate::store::reason;
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Host {
+    #[default]
+    GitHub,
+    GitLab,
+}
+
+impl Host {
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::GitHub => "GitHub",
+            Self::GitLab => "GitLab",
+        }
+    }
+
+    pub fn sample_address(self) -> &'static str {
+        match self {
+            Self::GitHub => "https://github.com/name/project",
+            Self::GitLab => "https://gitlab.com/name/project",
+        }
+    }
+
+    pub fn new_repo_link(self) -> (&'static str, &'static str) {
+        match self {
+            Self::GitHub => ("github.com/new", "https://github.com/new"),
+            Self::GitLab => ("gitlab.com/projects/new", "https://gitlab.com/projects/new"),
+        }
+    }
+
+    /// Detects GitHub or GitLab from a remote address, including self-hosted GitLab servers.
+    pub fn from_remote(address: Option<&str>) -> Option<Self> {
+        let host = server_host(address?)?.to_ascii_lowercase();
+        if host.split('.').any(|label| label.contains("gitlab")) {
+            Some(Self::GitLab)
+        } else if host.split('.').any(|label| label.contains("github")) {
+            Some(Self::GitHub)
+        } else {
+            None
+        }
+    }
+}
+
+fn server_host(address: &str) -> Option<&str> {
+    let address = address.trim();
+    let rest = if let Some((scheme, rest)) = address.split_once("://") {
+        if !matches!(scheme, "https" | "http" | "ssh") {
+            return None;
+        }
+        rest
+    } else if let Some(rest) = address.strip_prefix("git@") {
+        rest.split_once(':')?.0
+    } else {
+        address
+    };
+    let authority = rest.split(['/', '?', '#']).next()?;
+    let host_port = authority.rsplit_once('@').map_or(authority, |(_, h)| h);
+    let host = if host_port.starts_with('[') {
+        host_port.split(']').next()?.trim_start_matches('[')
+    } else {
+        host_port.split_once(':').map_or(host_port, |(h, _)| h)
+    };
+    (!host.is_empty()).then_some(host)
+}
 
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Status {
@@ -233,27 +297,66 @@ fn parse_status(text: &str) -> Status {
     status
 }
 
-/// Checks an address typed by the user.
-pub fn check_address(address: &str) -> Result<String, String> {
-    let address = address.trim();
-    let address = if address.starts_with("github.com/") { format!("https://{address}") } else { address.to_owned() };
-    let example = t!("Enter an address such as https://github.com/name/project");
-    // The last part becomes the name of a folder, so it must not lead to another place.
-    let name = name_of(&address);
+/// Checks an address typed by the user, using `host` for the example error message.
+pub fn check_address_for(address: &str, host: Host) -> Result<String, String> {
+    let raw = address.trim();
+    let example = match host {
+        Host::GitHub => t!("Enter an address such as https://github.com/name/project"),
+        Host::GitLab => t!("Enter an address such as https://gitlab.com/name/project"),
+    };
     let strange = |c: char| c.is_whitespace() || c.is_control() || "\\\"<>|*".contains(c);
-    if address.contains(strange) || name.is_empty() || name.starts_with(['.', '-']) || name.ends_with('.') {
+    if raw.contains(strange) {
         return Err(example.into());
     }
+    let shorthand = !raw.contains("://")
+        && raw.split_once('/').is_some_and(|(server, path)| {
+            let lower = server.to_ascii_lowercase();
+            let known = lower == "github.com"
+                || lower == "gitlab.com"
+                || (lower.starts_with("gitlab.") && lower.len() > "gitlab.".len() && !lower.ends_with('.'));
+            known && !path.is_empty() && !server.contains([':', '@', '?', '#'])
+        });
+    let address = if shorthand { format!("https://{raw}") } else { raw.to_owned() };
+    // The last part becomes the name of a folder, so it must not lead to another place.
+    let valid_name = |addr: &str| {
+        let name = name_of(addr);
+        !name.is_empty() && !name.starts_with(['.', '-']) && !name.ends_with('.')
+    };
     if let Some(rest) = address.strip_prefix("https://") {
-        let (host, path) = rest.split_once('/').unwrap_or((rest, ""));
-        if host.contains('@') {
+        let (server, path) = rest.split_once('/').unwrap_or((rest, ""));
+        if server.contains('@') {
             return Err(t!("Remove the user name and password from the address. Git asks you to sign in.").into());
         }
-        if host.contains('.') && !path.trim_matches('/').is_empty() {
-            return Ok(address.trim_end_matches('/').to_owned());
+        // Remove query strings, fragments, and GitLab browser paths such as /-/tree/main.
+        let path = path.split(['?', '#']).next().unwrap_or("");
+        let path = path.split_once("/-/").map_or(path, |(repo, _)| repo);
+        let path = path.strip_suffix("/-").unwrap_or(path).trim_matches('/');
+        let server_name = server.split_once(':').map_or(server, |(h, _)| h).to_ascii_lowercase();
+        let needs_owner = matches!(server_name.as_str(), "github.com" | "gitlab.com");
+        if server_name.contains('.') && !path.is_empty() && (!needs_owner || path.contains('/')) {
+            let cleaned = format!("https://{server}/{path}");
+            if valid_name(&cleaned) {
+                return Ok(cleaned);
+            }
         }
-    } else if (address.starts_with("git@") && address.contains(':')) || address.starts_with("ssh://git@") {
-        return Ok(address);
+        return Err(example.into());
+    }
+    if !valid_name(&address) || address.contains(['?', '#']) {
+        return Err(example.into());
+    }
+    if let Some(rest) = address.strip_prefix("git@") {
+        if let Some((server, path)) = rest.split_once(':') {
+            if server.contains('.') && !path.trim_matches('/').is_empty() && !server.contains('/') {
+                return Ok(address);
+            }
+        }
+    } else if let Some(rest) = address.strip_prefix("ssh://git@") {
+        if let Some((server, path)) = rest.split_once('/') {
+            let server_name = server.split_once(':').map_or(server, |(h, _)| h);
+            if server_name.contains('.') && !path.trim_matches('/').is_empty() {
+                return Ok(address);
+            }
+        }
     }
     Err(example.into())
 }
@@ -352,11 +455,44 @@ mod tests {
         assert_eq!(changes, [("Changed", "my file.tex"), ("Renamed", "new.tex"), ("Conflict", "both.tex"), ("New", "an image.png")]);
     }
 
+    fn check_address(address: &str) -> Result<String, String> {
+        check_address_for(address, Host::from_remote(Some(address)).unwrap_or(Host::GitHub))
+    }
+
     #[test]
     fn checks_addresses() {
         assert_eq!(check_address(" github.com/a/b/ ").unwrap(), "https://github.com/a/b");
+        assert_eq!(check_address("gitlab.com/group/sub/thesis/").unwrap(), "https://gitlab.com/group/sub/thesis");
+        assert_eq!(check_address("gitlab.ethz.ch/lab/paper.git").unwrap(), "https://gitlab.ethz.ch/lab/paper.git");
+        assert_eq!(
+            check_address("https://gitlab.com/group/sub/thesis/-/tree/main?ref_type=heads#top").unwrap(),
+            "https://gitlab.com/group/sub/thesis"
+        );
+        assert_eq!(check_address("https://gitlab.com/a/b/-/blob/main/main.tex").unwrap(), "https://gitlab.com/a/b");
+        assert_eq!(check_address("https://gitlab.com/a/b/-").unwrap(), "https://gitlab.com/a/b");
+        assert_eq!(check_address("https://gitlab.com/a/b/-/").unwrap(), "https://gitlab.com/a/b");
         assert!(check_address("git@github.com:a/b.git").is_ok());
-        for bad in ["", "https://me:secret@github.com/a/b", "--upload-pack=x", "ext::sh -c x", "https://github.com", "file:///c"] {
+        assert!(check_address("git@gitlab.com:group/sub/thesis.git").is_ok());
+        assert!(check_address("ssh://git@gitlab.example.edu:2222/group/project.git").is_ok());
+        assert!(check_address("https://gitlab.ethz.ch/single-repo").is_ok());
+        assert!(check_address_for("https://gitlab.com/my-group", Host::GitLab).unwrap_err().contains("gitlab.com/name/project"));
+        assert!(check_address_for("bad", Host::GitLab).unwrap_err().contains("gitlab.com/name/project"));
+        assert!(check_address_for("bad", Host::GitHub).unwrap_err().contains("github.com/name/project"));
+        for bad in [
+            "",
+            "https://me:secret@github.com/a/b",
+            "https://me:secret@gitlab.com/a/b",
+            "--upload-pack=x",
+            "ext::sh -c x",
+            "https://github.com",
+            "https://gitlab.com",
+            "https://gitlab.com/my-group",
+            "https://gitlab.com/-",
+            "ssh://git@gitlab.com:2222",
+            "git@gitlab:a/b.git",
+            "git@gitlab.com:a/b.git?x=1",
+            "file:///c",
+        ] {
             assert!(check_address(bad).is_err(), "{bad}");
         }
         for bad in [
@@ -370,9 +506,18 @@ mod tests {
             assert!(check_address(bad).is_err(), "{bad}");
         }
         assert_eq!(name_of("https://github.com/a/my-thesis.git"), "my-thesis");
+        assert_eq!(name_of("https://gitlab.com/group/sub/my-thesis.git"), "my-thesis");
         assert_eq!(without_password("https://me:secret@github.com/a/b"), "https://github.com/a/b");
         assert_eq!(without_password("git@github.com:a/b"), "git@github.com:a/b");
         assert_eq!(name_of("git@github.com:a/b"), "b");
+        assert_eq!(Host::from_remote(Some("https://gitlab.com/a/b")), Some(Host::GitLab));
+        assert_eq!(Host::from_remote(Some("https://gitlab.ethz.ch/lab/paper.git")), Some(Host::GitLab));
+        assert_eq!(Host::from_remote(Some("git@gitlab.inria.fr:team/paper.git")), Some(Host::GitLab));
+        assert_eq!(Host::from_remote(Some("ssh://git@gitlab.example.edu:2222/a/b.git")), Some(Host::GitLab));
+        assert_eq!(Host::from_remote(Some("https://github.com/a/b")), Some(Host::GitHub));
+        assert_eq!(Host::from_remote(Some("https://git.university.edu/a/b")), None);
+        assert_eq!(Host::from_remote(Some("https://example.com/gitlab/project")), None);
+        assert_eq!(Host::from_remote(None), None);
     }
 
     #[test]

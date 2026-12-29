@@ -156,7 +156,7 @@ You can also write [Typst](https://typst.app) documents (`.typ`). Typst is not i
 - **Live preview:** the PDF follows shortly after you stop typing
 - **Missing LaTeX packages** are installed with one click
 - **Citations and references** with BibTeX or Biber, resolved automatically
-- **GitHub sync:** commit, push and pull without leaving the app
+- **GitHub and GitLab sync:** commit, push and pull without leaving the app
 - **Find and replace** in a file or in the whole project
 - **Spell checking** in English and French
 - **In English and French:** the app and the Windows installer speak the language of the computer.
@@ -273,7 +273,7 @@ contains `xelatex`.
 <br>
 
 Your documents are ordinary files on your computer. They leave it only if you share a project or
-sync it with GitHub.
+sync it with GitHub or GitLab.
 
 At startup, rustyteX asks GitHub for the latest version number and nothing else. To turn this off,
 open *Help > About rustyteX* and untick *Check for updates at startup*.
@@ -306,7 +306,7 @@ uses the internet only for this:
 - When it starts, it asks GitHub for the number of the newest version. To switch that off, clear
   *Check for updates at startup* under *Help > About rustyteX*. Updates are only downloaded and
   installed when you click *Update*.
-- When you click on it: installing a LaTeX package, saving to GitHub, sharing a project, and pages
+- When you click on it: installing a LaTeX package, saving to GitHub or GitLab, sharing a project, and pages
   that open in your browser. A report of a problem is only sent if you send it there yourself.
 - When compiling a Typst document that imports third-party packages (such as `@preview/...`),
   Typst downloads those packages from the Typst package registry (`packages.typst.org`) and caches
@@ -343,13 +343,46 @@ Please report security problems [privately](SECURITY.md).
 
 ## Thank you
 
-These people made rustyteX better with their code:
+<div align="center">
 
-- [@noalibi99](https://github.com/noalibi99): Typst documents
-- [@Ahmed-lasmar](https://github.com/Ahmed-lasmar): faster writing in long files
-- [@Achraf-Rejouan](https://github.com/Achraf-Rejouan): safer shared projects, and a fix in the tests
+These people made rustyteX better with their code.
 
-[You can be next](CONTRIBUTING.md).
+<table>
+<tr>
+<td align="center" valign="top" width="25%">
+<a href="https://github.com/Ahmed-lasmar"><img src="https://github.com/Ahmed-lasmar.png?size=320" width="160" height="160" alt="Profile picture of Ahmed-lasmar"></a>
+<br><br>
+<a href="https://github.com/Ahmed-lasmar"><b>@Ahmed-lasmar</b></a>
+<br>
+GitLab support and<br>faster writing in long files
+</td>
+<td align="center" valign="top" width="25%">
+<a href="https://github.com/noalibi99"><img src="https://github.com/noalibi99.png?size=320" width="160" height="160" alt="Profile picture of noalibi99"></a>
+<br><br>
+<a href="https://github.com/noalibi99"><b>@noalibi99</b></a>
+<br>
+Typst documents
+</td>
+<td align="center" valign="top" width="25%">
+<a href="https://github.com/Achraf-Rejouan"><img src="https://github.com/Achraf-Rejouan.png?size=320" width="160" height="160" alt="Profile picture of Achraf-Rejouan"></a>
+<br><br>
+<a href="https://github.com/Achraf-Rejouan"><b>@Achraf-Rejouan</b></a>
+<br>
+Safer shared projects<br>and a fix in the tests
+</td>
+<td align="center" valign="top" width="25%">
+<a href="https://github.com/rayen2005abid"><img src="https://github.com/rayen2005abid.png?size=320" width="160" height="160" alt="Profile picture of rayen2005abid"></a>
+<br><br>
+<a href="https://github.com/rayen2005abid"><b>@rayen2005abid</b></a>
+<br>
+Links in Typst files
+</td>
+</tr>
+</table>
+
+<a href="CONTRIBUTING.md"><b>You can be next</b></a>
+
+</div>
 
 ## License
 

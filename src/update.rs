@@ -436,10 +436,8 @@ fn launch_windows_installer(dir: &Path, setup: &Path, exe: &Path, project: Optio
     let script = concat!(
         "Wait-Process -Id ([int]$env:RUSTYTEX_OLD_PID) -ErrorAction SilentlyContinue; ",
         "$p = Start-Process -FilePath $env:RUSTYTEX_SETUP -ArgumentList '/SILENT','/SUPPRESSMSGBOXES','/NORESTART','/SP-' -Wait -PassThru; ",
-        "if ($p.ExitCode -eq 0) { ",
         "if ($env:RUSTYTEX_PROJECT) { Start-Process -FilePath $env:RUSTYTEX_EXE -ArgumentList ('\"' + $env:RUSTYTEX_PROJECT + '\"') } ",
-        "else { Start-Process -FilePath $env:RUSTYTEX_EXE } ",
-        "}; ",
+        "else { Start-Process -FilePath $env:RUSTYTEX_EXE }; ",
         "Remove-Item -LiteralPath $env:RUSTYTEX_DIR -Recurse -Force -ErrorAction SilentlyContinue"
     );
     let powershell = match std::env::var_os("SystemRoot") {
