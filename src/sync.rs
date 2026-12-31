@@ -1,16 +1,17 @@
-// The window for saving a project to GitHub and getting changes from it.
+// The window for saving a project to GitHub or GitLab and getting changes from it.
 
 use std::sync::mpsc::{self, Receiver};
 
 use eframe::egui::{self, vec2, Margin, RichText, Sense, Stroke};
 
 use super::*;
-use crate::git::{self, State, Status};
+use crate::git::{self, Host, State, Status};
 use crate::theme::{icon, icon_font, primary_button, semibold};
 
 #[derive(Default)]
 pub struct GitPanel {
     state: Option<State>,
+    pub host: Host,
     /// Look at the folder again, because files may have changed.
     pub refresh: bool,
     looking: Option<Receiver<State>>,
@@ -30,24 +31,25 @@ pub struct GitPanel {
 
 pub struct CloneForm {
     address: String,
-    location: String,
+    placement: crate::placement::PlacementPicker,
     error: Option<String>,
     working: Option<Receiver<Result<PathBuf, String>>>,
     first: bool,
+    paste_pending: bool,
     git: bool,
     looked: Instant,
     installing: Option<Receiver<Result<(), String>>>,
 }
 
 impl CloneForm {
-    pub fn new() -> Self {
-        let location = project::default_workspace().display().to_string();
+    pub fn new(cfg: &Config) -> Self {
         Self {
             address: String::new(),
-            location,
+            placement: crate::placement::PlacementPicker::new(cfg, ""),
             error: None,
             working: None,
             first: true,
+            paste_pending: false,
             git: git::installed(),
             looked: Instant::now(),
             installing: None,
@@ -55,17 +57,41 @@ impl CloneForm {
     }
 }
 
+fn pushed_message(host: Host) -> &'static str {
+    match host {
+        Host::GitHub => t!("Pushed to GitHub"),
+        Host::GitLab => t!("Pushed to GitLab"),
+        Host::Overleaf => t!("Pushed to Overleaf"),
+        Host::Generic => t!("Pushed to Git server"),
+    }
+}
+
+fn up_to_date_message(host: Host) -> &'static str {
+    match host {
+        Host::GitHub => t!("Up to date with GitHub"),
+        Host::GitLab => t!("Up to date with GitLab"),
+        Host::Overleaf => t!("Up to date with Overleaf"),
+        Host::Generic => t!("Up to date"),
+    }
+}
+
 fn labeled(ui: &mut egui::Ui, label: &str, hint: &str, text: &mut String) -> egui::Response {
     let name = ui.label(RichText::new(label).weak()).id;
-    let edit = egui::TextEdit::singleline(text).hint_text(hint).desired_width(f32::INFINITY);
+    let edit = egui::TextEdit::singleline(text).hint_text(hint).margin(Margin::symmetric(10, 7)).desired_width(f32::INFINITY);
     let response = ui.add(edit).labelled_by(name);
     ui.add_space(6.0);
     response
 }
 
 /// Explains how to get Git. Returns whether the user wants to install it from here.
-fn get_git(ui: &mut egui::Ui, idle: bool) -> bool {
-    ui.label(t!("Syncing with GitHub needs the free program Git, which is not installed yet."));
+fn get_git(ui: &mut egui::Ui, idle: bool, host: Host) -> bool {
+    let text = match host {
+        Host::GitHub => t!("Syncing with GitHub needs the free program Git, which is not installed yet."),
+        Host::GitLab => t!("Syncing with GitLab needs the free program Git, which is not installed yet."),
+        Host::Overleaf => t!("Syncing with Overleaf needs the free program Git, which is not installed yet."),
+        Host::Generic => t!("Cloning and syncing needs the free program Git, which is not installed yet."),
+    };
+    ui.label(text);
     ui.add_space(10.0);
     if packages::has_system() {
         let install = primary_button(ui, idle, t!("Install Git")).clicked();
@@ -111,6 +137,15 @@ impl App {
         project.refresh();
     }
 
+    pub fn git_host(&self) -> Host {
+        if let Some(State::Ready(status)) = &self.git.state {
+            if let Some(host) = Host::from_remote(status.remote.as_deref()) {
+                return host;
+            }
+        }
+        self.git.host
+    }
+
     pub fn open_git(&mut self, ctx: &egui::Context) {
         if self.project.is_none() || !self.save_active() {
             return;
@@ -120,7 +155,13 @@ impl App {
         self.dialog = Dialog::Git;
         // Ask the server too, so the window can say whether there is something to pull.
         if matches!(&self.git.state, Some(State::Ready(s)) if s.remote.is_some()) {
-            self.git_work(ctx, t!("Checking GitHub…"), |folder| git::fetch(folder).map(|_| ""));
+            let checking = match self.git_host() {
+                Host::GitHub => t!("Checking GitHub…"),
+                Host::GitLab => t!("Checking GitLab…"),
+                Host::Overleaf => t!("Checking Overleaf…"),
+                Host::Generic => t!("Checking Git server…"),
+            };
+            self.git_work(ctx, checking, |folder| git::fetch(folder).map(|_| ""));
         }
     }
 
@@ -164,6 +205,11 @@ impl App {
         }
         if let Some(state) = self.git.looking.as_ref().and_then(|rx| rx.try_recv().ok()) {
             self.git.looking = None;
+            if let State::Ready(status) = &state {
+                if let Some(host) = Host::from_remote(status.remote.as_deref()) {
+                    self.git.host = host;
+                }
+            }
             self.git.state = Some(state);
         }
         // Tests set the state themselves.
@@ -185,14 +231,44 @@ impl App {
             Some(State::Ready(status)) => Some(status),
             _ => None,
         };
-        let label = match status {
-            Some(s) if !s.changes.is_empty() => {
+        let host = self.git_host();
+        let label = match (host, status) {
+            (Host::GitHub, Some(s)) if !s.changes.is_empty() => {
                 tn!("GitHub: {count} file not committed", "GitHub: {count} files not committed", s.changes.len())
             }
-            Some(s) if s.behind > 0 => t!("GitHub: there are new changes to pull").to_owned(),
-            Some(s) if s.ahead > 0 => tn!("GitHub: {count} commit not pushed", "GitHub: {count} commits not pushed", s.ahead),
-            Some(_) => t!("GitHub: everything is saved").to_owned(),
-            None => t!("Sync with GitHub").to_owned(),
+            (Host::GitLab, Some(s)) if !s.changes.is_empty() => {
+                tn!("GitLab: {count} file not committed", "GitLab: {count} files not committed", s.changes.len())
+            }
+            (Host::Overleaf, Some(s)) if !s.changes.is_empty() => {
+                tn!("Overleaf: {count} file not committed", "Overleaf: {count} files not committed", s.changes.len())
+            }
+            (Host::Generic, Some(s)) if !s.changes.is_empty() => {
+                tn!("Git: {count} file not committed", "Git: {count} files not committed", s.changes.len())
+            }
+            (Host::GitHub, Some(s)) if s.behind > 0 => t!("GitHub: there are new changes to pull").to_owned(),
+            (Host::GitLab, Some(s)) if s.behind > 0 => t!("GitLab: there are new changes to pull").to_owned(),
+            (Host::Overleaf, Some(s)) if s.behind > 0 => t!("Overleaf: there are new changes to pull").to_owned(),
+            (Host::Generic, Some(s)) if s.behind > 0 => t!("Git: there are new changes to pull").to_owned(),
+            (Host::GitHub, Some(s)) if s.ahead > 0 => {
+                tn!("GitHub: {count} commit not pushed", "GitHub: {count} commits not pushed", s.ahead)
+            }
+            (Host::GitLab, Some(s)) if s.ahead > 0 => {
+                tn!("GitLab: {count} commit not pushed", "GitLab: {count} commits not pushed", s.ahead)
+            }
+            (Host::Overleaf, Some(s)) if s.ahead > 0 => {
+                tn!("Overleaf: {count} commit not pushed", "Overleaf: {count} commits not pushed", s.ahead)
+            }
+            (Host::Generic, Some(s)) if s.ahead > 0 => {
+                tn!("Git: {count} commit not pushed", "Git: {count} commits not pushed", s.ahead)
+            }
+            (Host::GitHub, Some(_)) => t!("GitHub: everything is saved").to_owned(),
+            (Host::GitLab, Some(_)) => t!("GitLab: everything is saved").to_owned(),
+            (Host::Overleaf, Some(_)) => t!("Overleaf: everything is saved").to_owned(),
+            (Host::Generic, Some(_)) => t!("Git: everything is saved").to_owned(),
+            (Host::GitHub, None) => t!("Sync with GitHub").to_owned(),
+            (Host::GitLab, None) => t!("Sync with GitLab").to_owned(),
+            (Host::Overleaf, None) => t!("Sync with Overleaf").to_owned(),
+            (Host::Generic, None) => t!("Sync with Git").to_owned(),
         };
         let news = status.is_some_and(|s| !s.changes.is_empty() || s.behind > 0 || s.ahead > 0);
         let response = theme::icon_button(ui, icon::BRANCH, &label, true);
@@ -206,14 +282,17 @@ impl App {
         let mut close = false;
         let state = self.git.state.clone();
         let response = theme::dialog(ctx, "Git").show(ctx, |ui| {
-            theme::dialog_title(ui, "GitHub", 460.0);
+            let host = self.git_host();
+            if theme::dialog_header(ui, host.name(), 460.0) {
+                close = true;
+            }
             match state {
                 None => {
                     ui.add(egui::Spinner::new().size(16.0));
                 }
                 Some(State::NoGit) => {
                     let idle = self.git.working.is_none();
-                    if get_git(ui, idle) {
+                    if get_git(ui, idle, host) {
                         self.git_work(ui.ctx(), t!("Installing Git…"), |_| packages::install_git().map(|_| t!("Git is installed")));
                     }
                     // Continue by itself once Git is there.
@@ -237,7 +316,7 @@ impl App {
             }
             ui.add_space(14.0);
             theme::dialog_buttons(ui, |ui| {
-                close = ui.button(t!("Close")).clicked();
+                close |= ui.button(t!("Close")).clicked();
                 if self.git.working.is_some() {
                     ui.label(RichText::new(self.git.step).weak());
                     ui.add(egui::Spinner::new().size(14.0));
@@ -250,19 +329,36 @@ impl App {
     /// Asks for the address of an empty repository.
     fn connect_form(&mut self, ui: &mut egui::Ui, new: bool) {
         let idle = self.git.working.is_none();
-        ui.label(t!("Keep this project on GitHub to have a backup and to work on it with others."));
+        ui.horizontal(|ui| {
+            ui.selectable_value(&mut self.git.host, Host::GitHub, "GitHub");
+            ui.selectable_value(&mut self.git.host, Host::GitLab, "GitLab");
+        });
+        ui.add_space(6.0);
+        let host = self.git.host;
+        let intro = match host {
+            Host::GitHub => t!("Keep this project on GitHub to have a backup and to work on it with others."),
+            Host::GitLab => t!("Keep this project on GitLab to have a backup and to work on it with others."),
+            Host::Overleaf => t!("Keep this project on Overleaf to have a backup and to work on it with others."),
+            Host::Generic => t!("Keep this project on a Git server to have a backup and to work on it with others."),
+        };
+        ui.label(intro);
         ui.add_space(12.0);
         ui.label(semibold(t!("1. Create an empty repository")));
         ui.horizontal(|ui| {
             ui.spacing_mut().item_spacing.x = 4.0;
             ui.label(t!("Open"));
-            ui.hyperlink_to("github.com/new", "https://github.com/new");
+            let (label, url) = host.new_repo_link();
+            ui.hyperlink_to(label, url);
             ui.label(t!("and choose Private if only you should see it."));
         });
         ui.add_space(10.0);
         ui.label(semibold(t!("2. Paste its address here")));
         ui.add_space(2.0);
-        labeled(ui, t!("Address"), "https://github.com/name/project", &mut self.git.address);
+        if labeled(ui, t!("Address"), host.sample_address(), &mut self.git.address).changed() {
+            if let Some(detected) = Host::from_remote(Some(&self.git.address)) {
+                self.git.host = detected;
+            }
+        }
         if let Some(project) = self.project.as_ref() {
             let what = t!("Everything in the folder {folder} is uploaded.", folder = project::short_path(&project.root));
             ui.label(RichText::new(what).weak());
@@ -270,7 +366,9 @@ impl App {
         let identified = self.identity_fields(ui);
         ui.horizontal(|ui| {
             if primary_button(ui, idle && identified, t!("Connect and upload")).clicked() {
-                match git::check_address(&self.git.address) {
+                let host = Host::from_remote(Some(&self.git.address)).unwrap_or(self.git.host);
+                self.git.host = host;
+                match git::check_address_for(&self.git.address, host) {
                     Err(e) => self.git.error = Some(e),
                     Ok(address) => self.git_commit(ui.ctx(), t!("Uploading…"), new, Some(address), true, t!("First version").into()),
                 }
@@ -306,6 +404,7 @@ impl App {
             self.git.error = None;
             return;
         }
+        let host = self.git_host();
         let identity = self.git.ask_identity.then(|| (self.git.name.clone(), self.git.email.clone()));
         self.git.message.clear();
         self.git_work(ctx, step, move |folder| {
@@ -324,7 +423,7 @@ impl App {
             }
             if push {
                 git::push(folder)?;
-                return Ok(t!("Pushed to GitHub"));
+                return Ok(pushed_message(host));
             }
             Ok(t!("Changes committed"))
         });
@@ -346,15 +445,31 @@ impl App {
                 }
             }
         });
+        let host = self.git_host();
+        let new_commits = |count| match host {
+            Host::GitHub => tn!("{count} new commit to pull from GitHub.", "{count} new commits to pull from GitHub.", count),
+            Host::GitLab => tn!("{count} new commit to pull from GitLab.", "{count} new commits to pull from GitLab.", count),
+            Host::Overleaf => tn!("{count} new commit to pull from Overleaf.", "{count} new commits to pull from Overleaf.", count),
+            Host::Generic => tn!("{count} new commit to pull.", "{count} new commits to pull.", count),
+        };
         let server = match (status.ahead, status.behind) {
             _ if status.remote.is_none() => t!("Saved only on this computer.").to_owned(),
-            _ if !status.published => t!("This branch is not on GitHub yet.").to_owned(),
-            (0, 0) => t!("Up to date with GitHub.").to_owned(),
+            _ if !status.published => match host {
+                Host::GitHub => t!("This branch is not on GitHub yet.").to_owned(),
+                Host::GitLab => t!("This branch is not on GitLab yet.").to_owned(),
+                Host::Overleaf => t!("This branch is not on Overleaf yet.").to_owned(),
+                Host::Generic => t!("This branch is not on the server yet.").to_owned(),
+            },
+            (0, 0) => match host {
+                Host::GitHub => t!("Up to date with GitHub.").to_owned(),
+                Host::GitLab => t!("Up to date with GitLab.").to_owned(),
+                Host::Overleaf => t!("Up to date with Overleaf.").to_owned(),
+                Host::Generic => t!("Up to date.").to_owned(),
+            },
             (own, 0) => tn!("{count} commit not pushed yet.", "{count} commits not pushed yet.", own),
-            (0, new) => tn!("{count} new commit to pull from GitHub.", "{count} new commits to pull from GitHub.", new),
+            (0, new) => new_commits(new),
             (own, new) => {
-                let new = tn!("{count} new commit to pull from GitHub.", "{count} new commits to pull from GitHub.", new);
-                format!("{new} {}", tn!("{count} commit not pushed yet.", "{count} commits not pushed yet.", own))
+                format!("{} {}", new_commits(new), tn!("{count} commit not pushed yet.", "{count} commits not pushed yet.", own))
             }
         };
         ui.label(RichText::new(server).color(p.muted));
@@ -402,14 +517,14 @@ impl App {
                     self.git_commit(ui.ctx(), t!("Saving…"), false, None, false, message.clone());
                 }
             } else if remote && (status.ahead > 0 || !status.published) && primary_button(ui, idle, t!("Push")).clicked() {
-                self.git_work(ui.ctx(), t!("Pushing…"), |folder| git::push(folder).map(|_| t!("Pushed to GitHub")));
+                self.git_work(ui.ctx(), t!("Pushing…"), move |folder| git::push(folder).map(|_| pushed_message(host)));
             }
             if status.merging {
                 if ui.add_enabled(idle, egui::Button::new(t!("Cancel pull"))).clicked() {
                     self.git_work(ui.ctx(), t!("Cancelling…"), |folder| git::cancel_merge(folder).map(|_| t!("Pull cancelled")));
                 }
             } else if remote && ui.add_enabled(idle, egui::Button::new(t!("Pull"))).clicked() {
-                self.git_work(ui.ctx(), t!("Pulling…"), |folder| git::pull(folder).map(|_| t!("Up to date with GitHub")));
+                self.git_work(ui.ctx(), t!("Pulling…"), move |folder| git::pull(folder).map(|_| up_to_date_message(host)));
             }
         });
         if conflict {
@@ -441,7 +556,12 @@ impl App {
             form.working = None;
             match result {
                 Ok(folder) => {
-                    self.open_project(folder, ctx, true);
+                    let host = Host::from_remote(Some(&form.address)).unwrap_or(Host::Generic);
+                    let parent = form.placement.parent_for_memory();
+                    project::remember_workspace(&mut self.cfg, &parent);
+                    if self.open_project(folder, ctx, true) {
+                        self.git.host = host;
+                    }
                     return false;
                 }
                 Err(e) => form.error = Some(e),
@@ -452,35 +572,91 @@ impl App {
         if !form.git {
             return self.clone_without_git(ctx, form);
         }
-        theme::dialog(ctx, "Clone").show(ctx, |ui| {
-            theme::dialog_title(ui, t!("Clone from GitHub"), 460.0);
-            let address = labeled(ui, t!("Address"), "https://github.com/name/project", &mut form.address);
-            if std::mem::take(&mut form.first) {
-                address.request_focus();
+        // Apply text arriving from the Paste button click.
+        if form.paste_pending {
+            let pasted = ctx.input(|i| {
+                i.events.iter().find_map(|e| match e {
+                    egui::Event::Paste(text) => Some(text.clone()),
+                    _ => None,
+                })
+            });
+            if let Some(text) = pasted {
+                form.paste_pending = false;
+                form.address = text.trim().to_owned();
+                let suggested = git::name_of(&form.address);
+                if !suggested.is_empty() {
+                    form.placement.set_auto_name(&suggested);
+                }
             }
-            start = address.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
-            labeled(ui, t!("Folder for the copy"), "", &mut form.location);
+        }
+        let idle = form.working.is_none();
+        let response = theme::dialog(ctx, "Clone").show(ctx, |ui| {
+            if theme::dialog_header(ui, t!("Clone Git repository"), 500.0) {
+                close = true;
+            }
+            let url_label = ui.label(RichText::new(t!("Repository URL")).weak()).id;
+            let paste_width = 64.0;
+            let spacing = ui.spacing().item_spacing.x;
+            let input_width = (ui.available_width() - paste_width - spacing).max(160.0);
+            let mut address_changed = false;
+            ui.horizontal(|ui| {
+                let edit = egui::TextEdit::singleline(&mut form.address)
+                    .hint_text("https://github.com/name/project")
+                    .margin(Margin::symmetric(10, 7))
+                    .desired_width(input_width);
+                let resp = ui.add(edit).labelled_by(url_label);
+                if std::mem::take(&mut form.first) {
+                    resp.request_focus();
+                }
+                address_changed = resp.changed();
+                start = resp.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
+                if ui.add_sized([paste_width, 30.0], egui::Button::new(t!("Paste"))).clicked() {
+                    form.paste_pending = true;
+                    resp.request_focus();
+                    ctx.send_viewport_cmd(egui::ViewportCommand::RequestPaste);
+                }
+            });
+            if address_changed {
+                let suggested = git::name_of(&form.address);
+                if !suggested.is_empty() && (form.address.contains('/') || form.address.ends_with(".git")) {
+                    form.placement.set_auto_name(&suggested);
+                }
+            }
+            ui.add_space(4.0);
+            crate::placement::helper_text(ui, t!("GitHub, GitLab, Overleaf, or any HTTPS / SSH Git address"));
+            ui.add_space(10.0);
+
+            form.placement.show(ui, &self.cfg, t!("Location (parent folder)"), t!("Folder name"), "my-paper", "clone");
+
             if let Some(error) = &form.error {
+                ui.add_space(8.0);
                 ui.label(RichText::new(error).color(ui.visuals().error_fg_color));
             }
-            ui.add_space(10.0);
+            ui.add_space(14.0);
+            let can_clone = idle && form.placement.can_submit() && !form.address.trim().is_empty();
             theme::dialog_buttons(ui, |ui| {
-                let idle = form.working.is_none();
-                start |= primary_button(ui, idle, t!("Clone")).clicked();
-                close = ui.button(t!("Cancel")).clicked();
+                start |= primary_button(ui, can_clone, t!("Clone")).clicked();
+                close |= ui.button(t!("Cancel")).clicked();
                 if !idle {
                     ui.label(RichText::new(t!("Downloading…")).weak());
                     ui.add(egui::Spinner::new().size(14.0));
                 }
             });
         });
-        if start && form.working.is_none() {
+        if idle && response.should_close() {
+            close = true;
+        }
+        if start && idle {
             form.error = None;
-            match git::check_address(&form.address) {
+            let detected = Host::from_remote(Some(&form.address)).unwrap_or(Host::Generic);
+            match git::check_address_for(&form.address, detected) {
                 Err(e) => form.error = Some(e),
                 Ok(address) => {
-                    let folder = PathBuf::from(form.location.trim()).join(git::name_of(&address));
-                    if folder.exists() {
+                    if form.placement.name.trim().is_empty() && form.placement.direct_empty.is_none() {
+                        form.placement.set_auto_name(&git::name_of(&address));
+                    }
+                    let folder = form.placement.target_path();
+                    if folder.exists() && !project::folder_is_empty(&folder) {
                         form.error = Some(t!("This folder already exists: {folder}", folder = folder.display()));
                         return true;
                     }
@@ -509,9 +685,11 @@ impl App {
         }
         ctx.request_repaint_after(Duration::from_secs(2));
         let mut close = false;
-        theme::dialog(ctx, "Clone").show(ctx, |ui| {
-            theme::dialog_title(ui, t!("Clone from GitHub"), 460.0);
-            if get_git(ui, form.installing.is_none()) {
+        let response = theme::dialog(ctx, "Clone").show(ctx, |ui| {
+            if theme::dialog_header(ui, t!("Clone Git repository"), 460.0) {
+                close = true;
+            }
+            if get_git(ui, form.installing.is_none(), Host::Generic) {
                 let (tx, rx) = mpsc::channel();
                 let ctx = ui.ctx().clone();
                 std::thread::spawn(move || {
@@ -525,13 +703,18 @@ impl App {
                 ui.label(RichText::new(error).color(ui.visuals().error_fg_color));
             }
             ui.add_space(14.0);
-            theme::dialog_buttons(ui, |ui| close = ui.button(t!("Cancel")).clicked());
+            theme::dialog_buttons(ui, |ui| close |= ui.button(t!("Cancel")).clicked());
         });
-        !close
+        !close && !response.should_close()
     }
 
     #[cfg(test)]
     pub fn look_at_git(&mut self) {
         self.git.state = self.project.as_ref().map(|p| git::state(&p.root));
+        if let Some(State::Ready(status)) = &self.git.state {
+            if let Some(host) = Host::from_remote(status.remote.as_deref()) {
+                self.git.host = host;
+            }
+        }
     }
 }

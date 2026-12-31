@@ -1,5 +1,6 @@
 // Finds formulas in the source and renders them with TeX for previews.
 
+use std::borrow::Cow;
 use std::collections::HashMap;
 use std::fs;
 use std::ops::Range;
@@ -43,84 +44,155 @@ pub const ENVIRONMENTS: [&str; 7] = ["equation", "align", "gather", "multline", 
 
 /// All complete formulas in a text.
 pub fn formulas(text: &str) -> Vec<Formula> {
+    scan_formulas(text, 0, 0, text.len())
+}
+
+/// Complete formulas overlapping `keep_from..stop_after`.
+pub fn formulas_in(text: &str, keep_from: usize, stop_after: usize) -> Vec<Formula> {
+    scan_formulas(text, 0, keep_from, stop_after)
+}
+
+/// Complete formulas starting in `start..stop_after`, assuming `start` is outside any formula or literal block.
+pub fn formulas_from(text: &str, start: usize, stop_after: usize) -> Vec<Formula> {
+    scan_formulas(text, start, start, stop_after)
+}
+
+fn scan_formulas(text: &str, start: usize, keep_from: usize, stop_after: usize) -> Vec<Formula> {
     let bytes = text.as_bytes();
     let mut out = Vec::new();
-    let mut i = 0;
-    while i < bytes.len() {
+    let mut i = start;
+    while i < bytes.len() && i < stop_after {
         // The middle of a letter such as é.
         let Some(rest) = text.get(i..) else {
             i += 1;
             continue;
         };
-        if let Some(code) = (bytes[i] == b'\\').then(|| literal(text, i)).flatten() {
-            i = code.end;
-            continue;
+        if bytes[i] == b'\\' && matches!(bytes.get(i + 1), Some(b'b' | b'v' | b'l')) {
+            if let Some(code) = literal(text, i) {
+                i = code.end;
+                continue;
+            }
         }
         let found = match bytes[i] {
             b'%' => {
                 i += rest.find('\n').unwrap_or(rest.len());
                 continue;
             }
-            b'\\' if rest.starts_with("\\(") => Some((2, "\\)".to_owned(), false, None)),
-            b'\\' if rest.starts_with("\\[") => Some((2, "\\]".to_owned(), true, None)),
+            b'\\' if rest.starts_with("\\(") => Some((2, Cow::Borrowed("\\("), Cow::Borrowed("\\)"), false, None)),
+            b'\\' if rest.starts_with("\\[") => Some((2, Cow::Borrowed("\\["), Cow::Borrowed("\\]"), true, None)),
             b'\\' if rest.starts_with("\\begin{") => {
                 let name = rest[7..].split('}').next().unwrap_or("");
                 let known = ENVIRONMENTS.contains(&name.trim_end_matches('*'));
-                known.then(|| (8 + name.len(), format!("\\end{{{name}}}"), name != "math", Some(name.to_owned())))
+                known.then(|| {
+                    (
+                        8 + name.len(),
+                        Cow::Owned(format!("\\begin{{{name}}}")),
+                        Cow::Owned(format!("\\end{{{name}}}")),
+                        name != "math",
+                        Some(name),
+                    )
+                })
             }
             b'\\' => {
                 i += 1 + text[i + 1..].chars().next().map_or(0, char::len_utf8);
                 continue;
             }
-            b'$' if rest.starts_with("$$") => Some((2, "$$".to_owned(), true, None)),
-            b'$' => Some((1, "$".to_owned(), false, None)),
+            b'$' if rest.starts_with("$$") => Some((2, Cow::Borrowed("$$"), Cow::Borrowed("$$"), true, None)),
+            b'$' => Some((1, Cow::Borrowed("$"), Cow::Borrowed("$"), false, None)),
             _ => {
-                i += bytes[i..].iter().take_while(|b| !b"%\\$".contains(b)).count();
+                i += bytes[i..].iter().take_while(|&&b| !matches!(b, b'%' | b'\\' | b'$')).count();
                 continue;
             }
         };
-        let Some((open, close, display, environment)) = found else {
+        let Some((open_len, open, close, display, environment)) = found else {
             i += 1;
             continue;
         };
-        let start = i + open;
-        match closing(text, start, &close) {
+        let body_start = i + open_len;
+        match closing(text, body_start, &open, &close) {
             Some(end) => {
-                out.push(Formula { range: i..end + close.len(), body: start..end, display, environment });
-                i = end + close.len();
+                let range_end = end + close.len();
+                if range_end > keep_from {
+                    out.push(Formula { range: i..range_end, body: body_start..end, display, environment: environment.map(str::to_owned) });
+                }
+                i = range_end;
             }
-            None => i = start,
+            None => i = body_start,
         }
     }
     out
 }
 
+fn inside_literal_block(text: &str, at: usize) -> bool {
+    let mut pos = 0;
+    while let Some(rel) = text[pos..at].find("\\begin{") {
+        let found = pos + rel;
+        if let Some(lit) = literal(text, found) {
+            if lit.end > at {
+                return true;
+            }
+            pos = lit.end;
+        } else {
+            pos = found + 7;
+        }
+    }
+    false
+}
+
+/// The complete formula whose body contains byte position `at`, if any.
+pub fn formula_at(text: &str, at: usize) -> Option<Formula> {
+    let bytes = text.as_bytes();
+    let at = at.min(bytes.len());
+    let mut para_start = 0;
+    let mut i = at;
+    while i > 0 {
+        if bytes[i - 1] == b'\n' {
+            let line_end = i - 1;
+            let line_start = bytes[..line_end].iter().rposition(|&b| b == b'\n').map_or(0, |p| p + 1);
+            if line_start > 0 && text[line_start..line_end].trim().is_empty() {
+                para_start = i;
+                break;
+            }
+            i = line_start;
+        } else {
+            i = bytes[..i - 1].iter().rposition(|&b| b == b'\n').map_or(0, |p| p + 1);
+        }
+    }
+    let scan_from = if para_start > 0 && !inside_literal_block(text, para_start) { para_start } else { 0 };
+    scan_formulas(text, scan_from, at, at.saturating_add(1)).into_iter().find(|f| f.body.start <= at && at <= f.body.end)
+}
+
 /// Where `close` ends the formula. Formulas cannot contain blank lines.
-fn closing(text: &str, from: usize, close: &str) -> Option<usize> {
-    // The same start again means that the end of this one is missing.
-    let open = match close {
-        "\\)" => "\\(".to_owned(),
-        "\\]" => "\\[".to_owned(),
-        _ => close.replacen("\\end", "\\begin", 1),
-    };
+fn closing(text: &str, from: usize, open: &str, close: &str) -> Option<usize> {
     // Longer ones are a missing end rather than a formula.
     const LONGEST: usize = 20_000;
+    let bytes = text.as_bytes();
+    let close_first = close.as_bytes()[0];
+    let open_first = open.as_bytes()[0];
+    let limit = bytes.len().min(from.saturating_add(LONGEST));
     let mut i = from;
-    while i < text.len().min(from + LONGEST) {
-        let rest = &text[i..];
-        if rest.starts_with(close) {
+    while i < limit {
+        let b = bytes[i];
+        if b == close_first && bytes[i..].starts_with(close.as_bytes()) {
             return Some(i);
         }
-        if rest.starts_with(&open) {
+        if b == open_first && bytes[i..].starts_with(open.as_bytes()) {
             return None;
         }
-        let c = rest.chars().next()?;
-        if c == '\n' && rest[1..].split('\n').next().is_some_and(|line| line.trim().is_empty()) {
-            return None;
-        }
-        i += c.len_utf8();
-        if c == '\\' {
-            i += text[i..].chars().next().map_or(0, char::len_utf8);
+        if b == b'\n' {
+            let after = i + 1;
+            let next_nl = bytes[after..].iter().position(|&c| c == b'\n').map_or(bytes.len(), |n| after + n);
+            if text[after..next_nl].trim().is_empty() {
+                return None;
+            }
+            i = after;
+        } else if b == b'\\' {
+            i += 1;
+            if let Some(c) = text[i..].chars().next() {
+                i += c.len_utf8();
+            }
+        } else {
+            i += 1;
         }
     }
     None
@@ -481,6 +553,16 @@ mod tests {
         assert_eq!(found, [("x", false), ("y", true), ("a&=b\\\\", true), ("z", true), ("w", false)]);
         let code = "\\verb|$no$| \\verb$no$ \\begin{lstlisting}\necho $PATH $HOME\n\\end{lstlisting} $v$";
         assert_eq!(formulas(code).into_iter().map(|f| &code[f.body]).collect::<Vec<_>>(), ["v"]);
+    }
+
+    #[test]
+    fn finds_formula_at_cursor() {
+        let text = "Intro\n\n$a+b$ and \\begin{equation}\nx = 1\n\\end{equation}\n\n\\begin{verbatim}\n\n$no$\n\n\\end{verbatim}\n\n$end$";
+        let all = formulas(text);
+        for at in (0..=text.len()).filter(|i| text.is_char_boundary(*i)) {
+            let expected = all.iter().find(|f| f.body.start <= at && at <= f.body.end).cloned();
+            assert_eq!(formula_at(text, at), expected, "at {at}");
+        }
     }
 
     #[test]

@@ -164,7 +164,7 @@ pub fn sync(ctx: &egui::Context, state: &MenuState) {
         add_submenu(mtm, &file_menu, t!("Open recent"), &recent_menu);
     }
     file_menu.addItem(&action_item(mtm, &target, &mut actions, t!("Import ZIP…"), "", MenuEvent::Action(TopAction::ImportZip), true));
-    file_menu.addItem(&action_item(mtm, &target, &mut actions, t!("Clone from GitHub…"), "", MenuEvent::Action(TopAction::Clone), true));
+    file_menu.addItem(&action_item(mtm, &target, &mut actions, t!("Clone Git repository…"), "", MenuEvent::Action(TopAction::Clone), true));
     file_menu.addItem(&NSMenuItem::separatorItem(mtm));
     file_menu.addItem(&action_item(mtm, &target, &mut actions, t!("Save"), "Ctrl+S", MenuEvent::Action(TopAction::Save), open));
     file_menu.addItem(&action_item(mtm, &target, &mut actions, t!("Export PDF…"), "Ctrl+E", MenuEvent::Action(TopAction::ExportPdf), open));

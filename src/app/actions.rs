@@ -7,6 +7,7 @@ pub enum TopAction {
     NewProject,
     NewFile,
     OpenFolder,
+    OpenProjectFolder,
     OpenRecent(PathBuf),
     OpenExample,
     CloseProject,
@@ -15,6 +16,7 @@ pub enum TopAction {
     Save,
     ExportPdf,
     About,
+    CheckUpdates,
     Report,
     Quit,
     Compile,
@@ -48,10 +50,9 @@ impl App {
     pub fn handle_action(&mut self, action: TopAction, ctx: &egui::Context) {
         match action {
             TopAction::NewProject => {
-                let ws = project::default_workspace();
                 self.dialog = Dialog::NewProject {
                     name: String::new(),
-                    location: ws.display().to_string(),
+                    placement: crate::placement::PlacementPicker::new(&self.cfg, ""),
                     gallery: view::Gallery::new("article"),
                     error: None,
                     first: true,
@@ -69,9 +70,16 @@ impl App {
                     .project
                     .as_ref()
                     .map(|p| p.root.parent().map(|d| d.to_path_buf()).unwrap_or_else(|| p.root.clone()))
-                    .unwrap_or_else(project::default_workspace);
+                    .unwrap_or_else(|| project::active_workspace(&self.cfg));
                 if let Some(dir) = rfd::FileDialog::new().set_title(t!("Open LaTeX project folder")).set_directory(start).pick_folder() {
                     self.open_project(dir, ctx, true);
+                }
+            }
+            TopAction::OpenProjectFolder => {
+                if let Some(p) = &self.project {
+                    if let Err(e) = store::show_folder(&p.root) {
+                        self.toast(e, true);
+                    }
                 }
             }
             TopAction::OpenRecent(path) => {
@@ -80,16 +88,7 @@ impl App {
             TopAction::OpenExample => self.open_example(ctx),
             TopAction::CloseProject => self.close_project(),
             TopAction::ImportZip => {
-                let start = project::default_workspace();
-                let _ = fs::create_dir_all(&start);
-                if let Some(zip) = rfd::FileDialog::new()
-                    .set_title(t!("Import project ZIP"))
-                    .add_filter("ZIP archive", &["zip"])
-                    .set_directory(&start)
-                    .pick_file()
-                {
-                    self.import(&zip, ctx);
-                }
+                self.dialog = Dialog::ImportZip(ImportZipForm::new(&self.cfg, None));
             }
             TopAction::ExportZip => {
                 let Some((root, name, start)) = self.project.as_ref().map(|p| {
@@ -119,6 +118,7 @@ impl App {
             }
             TopAction::ExportPdf => self.export_pdf(),
             TopAction::About => self.show_about = true,
+            TopAction::CheckUpdates => self.check_updates_manual(ctx),
             TopAction::Report => self.open_report(),
             TopAction::Compile => {
                 self.start_compile(ctx);
@@ -169,7 +169,7 @@ impl App {
             TopAction::Tool(tool) => self.run_tool(tool, ctx),
             TopAction::Share => self.dialog = Dialog::Share(share::ShareForm::new(&self.cfg)),
             TopAction::Git => self.open_git(ctx),
-            TopAction::Clone => self.dialog = Dialog::Clone(sync::CloneForm::new()),
+            TopAction::Clone => self.dialog = Dialog::Clone(sync::CloneForm::new(&self.cfg)),
             TopAction::Quit => {
                 save_config(&self.cfg);
                 ctx.send_viewport_cmd(egui::ViewportCommand::Close);

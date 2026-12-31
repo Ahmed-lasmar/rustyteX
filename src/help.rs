@@ -1144,9 +1144,13 @@ fn bibliography_keys(text: &str) -> Vec<String> {
     entries.filter_map(|l| Some(l.split_once('{')?.1.split(',').next()?.trim().to_owned())).filter(|k| !k.is_empty()).collect()
 }
 
-/// Strips macOS fontconfig locale noise and unwraps TeX's 79-column log lines.
+/// Strips macOS fontconfig locale noise and unwraps the 79-column lines of MiKTeX.
 fn normalize_log(log: &str) -> String {
     let cleaned = log.replace("Fontconfig warning: ignoring UTF-8: not a valid region tag", "");
+    // TeX Live logs are read as they are: their 79-column lines are already understood.
+    if !cleaned.lines().next().is_some_and(|first| first.contains("MiKTeX")) {
+        return cleaned;
+    }
     let raw_lines: Vec<&str> = cleaned.lines().collect();
     let mut out = String::with_capacity(cleaned.len());
     let mut i = 0;

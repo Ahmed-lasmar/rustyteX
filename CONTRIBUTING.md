@@ -55,7 +55,7 @@ such as `try/my-idea` does the same.
 | **Files and people** | |
 | `src/project.rs`, `src/store.rs`, `src/archive.rs` | Projects, safe saving, ZIP files |
 | `src/collab.rs`, `src/share.rs` | Working together |
-| `src/git.rs`, `src/sync.rs` | GitHub |
+| `src/git.rs`, `src/sync.rs` | GitHub and GitLab |
 | `src/lang.rs`, `src/templates.rs` | Languages and templates, which are in `assets` |
 
 Every file begins with a comment that says what it is for.

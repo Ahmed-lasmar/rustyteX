@@ -8,6 +8,10 @@ impl App {
     pub fn welcome(&mut self, ui: &mut egui::Ui, ctx: &egui::Context) {
         let p = &self.colors();
         let mut action = None;
+        let mut reveal_path: Option<PathBuf> = None;
+        let mut remove_recent: Option<PathBuf> = None;
+        let mut change_workspace = false;
+        let mut open_workspace = false;
         let shown = ease_out((self.welcome_since.elapsed().as_secs_f32() / 0.35).min(1.0));
         if shown < 1.0 {
             ctx.request_repaint();
@@ -17,9 +21,10 @@ impl App {
             egui::ScrollArea::vertical().auto_shrink(false).show(ui, |ui| {
                 let full = ui.available_size();
                 let side_by_side = full.x >= 720.0;
-                let width = if side_by_side { 760.0 } else { 420.0_f32 }.min(full.x - 48.0);
+                let target_w = (full.x * 0.62).clamp(820.0, 1080.0);
+                let width = if side_by_side { target_w } else { 440.0_f32 }.min((full.x - 48.0).max(200.0));
                 let left = ((full.x - width) / 2.0).max(0.0);
-                ui.add_space((full.y * 0.2).clamp(24.0, 180.0) + 12.0 * (1.0 - shown));
+                ui.add_space((full.y * 0.16).clamp(24.0, 140.0) + 12.0 * (1.0 - shown));
                 ui.horizontal(|ui| {
                     ui.spacing_mut().item_spacing.x = 0.0;
                     ui.add_space(left);
@@ -33,62 +38,183 @@ impl App {
                             ui.add_space(12.0);
                             ui.label(RichText::new(no_tex_help()).color(p.error));
                         }
-                        ui.add_space(32.0);
+                        ui.add_space(28.0);
+                        let card_frame = Frame::new()
+                            .fill(p.chrome)
+                            .stroke(Stroke::new(1.0, p.border))
+                            .corner_radius(CornerRadius::same(8))
+                            .inner_margin(Margin::same(18));
                         if side_by_side {
-                            let gap = 40.0;
-                            let start = 280.0;
+                            let gap = (width * 0.025).clamp(18.0, 28.0);
+                            let start = (width * 0.38).clamp(320.0, 400.0);
                             ui.horizontal_top(|ui| {
-                                ui.vertical(|ui| {
-                                    ui.set_width(start);
-                                    welcome_start(ui, p, &mut action);
+                                ui.spacing_mut().item_spacing.x = 0.0;
+                                card_frame.show(ui, |ui| {
+                                    ui.vertical(|ui| {
+                                        ui.set_width(start - 36.0);
+                                        ui.set_min_height(216.0);
+                                        welcome_start(ui, p, &mut action);
+                                    });
                                 });
                                 ui.add_space(gap);
-                                ui.vertical(|ui| {
-                                    ui.set_width(width - start - gap);
-                                    welcome_recent(ui, p, &self.cfg.recent, &mut action);
+                                card_frame.show(ui, |ui| {
+                                    ui.vertical(|ui| {
+                                        ui.set_width(width - start - gap - 36.0);
+                                        ui.set_min_height(216.0);
+                                        welcome_recent(ui, p, &self.cfg.recent, &mut action, &mut reveal_path, &mut remove_recent);
+                                    });
                                 });
                             });
                         } else {
-                            welcome_start(ui, p, &mut action);
-                            ui.add_space(28.0);
-                            welcome_recent(ui, p, &self.cfg.recent, &mut action);
+                            card_frame.show(ui, |ui| {
+                                ui.set_width(width - 36.0);
+                                welcome_start(ui, p, &mut action);
+                            });
+                            ui.add_space(14.0);
+                            card_frame.show(ui, |ui| {
+                                ui.set_width(width - 36.0);
+                                welcome_recent(ui, p, &self.cfg.recent, &mut action, &mut reveal_path, &mut remove_recent);
+                            });
                         }
+                        ui.add_space(14.0);
+                        let ws = project::active_workspace(&self.cfg);
+                        let bar_frame = Frame::new()
+                            .fill(p.chrome)
+                            .stroke(Stroke::new(1.0, p.border))
+                            .corner_radius(CornerRadius::same(6))
+                            .inner_margin(Margin::symmetric(14, 10));
+                        bar_frame.show(ui, |ui| {
+                            ui.set_width(width - 28.0);
+                            ui.horizontal(|ui| {
+                                ui.spacing_mut().item_spacing.x = 8.0;
+                                ui.label(RichText::new(icon::FOLDER).font(icon_font(15.0)).color(p.muted));
+                                ui.label(RichText::new(t!("Projects folder:")).size(12.5).color(p.muted));
+                                ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                                    ui.spacing_mut().item_spacing.x = 6.0;
+                                    if ui.button(t!("Open")).clicked() {
+                                        open_workspace = true;
+                                    }
+                                    if ui.button(t!("Change…")).clicked() {
+                                        change_workspace = true;
+                                    }
+                                    ui.with_layout(Layout::left_to_right(Align::Center), |ui| {
+                                        let ws_text = ws.display().to_string();
+                                        ui.add(
+                                            egui::Label::new(RichText::new(&ws_text).font(FontId::monospace(12.0)).color(p.text))
+                                                .truncate(),
+                                        )
+                                        .on_hover_text(ws_text);
+                                    });
+                                });
+                            });
+                        });
                         ui.add_space(24.0);
                     });
                 });
             });
         });
+        if change_workspace {
+            let start = project::active_workspace(&self.cfg);
+            let _ = fs::create_dir_all(&start);
+            if let Some(dir) = rfd::FileDialog::new().set_title(t!("Choose default projects folder")).set_directory(start).pick_folder() {
+                project::remember_workspace(&mut self.cfg, &dir);
+            }
+        }
+        if open_workspace {
+            let ws = project::active_workspace(&self.cfg);
+            let _ = fs::create_dir_all(&ws);
+            if let Err(e) = store::show_folder(&ws) {
+                self.toast(e, true);
+            }
+        }
+        if let Some(path) = reveal_path {
+            if let Err(e) = store::show_folder(&path) {
+                self.toast(e, true);
+            }
+        }
+        if let Some(path) = remove_recent {
+            self.cfg.recent.retain(|p| p != &path);
+            save_config(&self.cfg);
+        }
         if let Some(action) = action {
             self.handle_action(action, ctx);
         }
     }
 
     pub fn update_banner(&mut self, ui: &mut egui::Ui) {
-        if let Some(found) = self.update_rx.as_ref().and_then(|rx| rx.try_recv().ok()) {
-            self.update_rx = None;
-            self.show_update = found.is_some();
-            self.update = found;
-        }
         let Some(version) = self.update.clone() else {
             return;
         };
         let p = &self.colors();
+        let kind = self.effective_install_kind();
         let mut open = self.show_update;
         let mut later = false;
+        let mut start = false;
+        let mut cancel = false;
+        let mut open_browser = false;
+        let status = self.update_status.clone();
         let frame = Frame::new().fill(p.raised).inner_margin(Margin::symmetric(14, 0));
         egui::Panel::top("update_banner").exact_size(40.0).frame(frame).show_collapsible(ui, &mut open, |ui| {
-            ui.horizontal_centered(|ui| {
-                ui.label(semibold(t!("rustyteX {version} is available", version)));
-                ui.label(RichText::new(t!("You have {version}", version = env!("CARGO_PKG_VERSION"))).color(p.muted));
-                ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                    later = ui.button(t!("Later")).clicked();
-                    if ui.button(t!("Download")).clicked() {
-                        ui.ctx().open_url(egui::OpenUrl::new_tab(update::RELEASES_URL));
+            ui.horizontal_centered(|ui| match &status {
+                update::Status::Downloading { version, downloaded, total } => {
+                    ui.label(semibold(t!("Downloading rustyteX {version}…", version)));
+                    let mb = |bytes: u64| lang::decimal(bytes as f64 / (1024.0 * 1024.0), 1);
+                    if let Some(total) = total {
+                        let frac = (*downloaded as f32 / *total as f32).clamp(0.0, 1.0);
+                        ui.add(egui::ProgressBar::new(frac).desired_width(140.0).show_percentage());
+                        ui.label(RichText::new(format!("{} / {} MB", mb(*downloaded), mb(*total))).color(p.muted));
+                    } else {
+                        ui.add(egui::Spinner::new().size(14.0));
+                        ui.label(RichText::new(format!("{} MB", mb(*downloaded))).color(p.muted));
                     }
-                });
+                    ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                        cancel = ui.button(t!("Cancel")).clicked();
+                    });
+                }
+                update::Status::Installing(version) => {
+                    ui.add(egui::Spinner::new().size(14.0));
+                    ui.label(semibold(t!("Installing rustyteX {version}…", version)));
+                    if cfg!(target_os = "linux") {
+                        ui.label(RichText::new(t!("Your system may ask for your password.")).color(p.muted));
+                    }
+                }
+                update::Status::Failed { message, .. } => {
+                    ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                        later = ui.button(t!("Later")).clicked();
+                        open_browser = ui.button(t!("Download")).clicked();
+                        start = theme::primary_button(ui, true, t!("Try again")).clicked();
+                        ui.with_layout(Layout::left_to_right(Align::Center), |ui| {
+                            ui.add(egui::Label::new(RichText::new(message).color(p.error)).truncate()).on_hover_text(message);
+                        });
+                    });
+                }
+                _ => {
+                    ui.label(semibold(t!("rustyteX {version} is available", version)));
+                    ui.label(RichText::new(t!("You have {version}", version = env!("CARGO_PKG_VERSION"))).color(p.muted));
+                    ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                        later = ui.button(t!("Later")).clicked();
+                        if kind.supports_in_app() {
+                            start = theme::primary_button(ui, true, t!("Update")).clicked();
+                        } else {
+                            open_browser = ui.button(t!("Download")).clicked();
+                        }
+                    });
+                }
             });
         });
+        if open_browser {
+            ui.ctx().open_url(egui::OpenUrl::new_tab(update::RELEASES_URL));
+        }
+        if start {
+            self.start_update(ui.ctx());
+        }
+        if cancel {
+            self.cancel_update();
+        }
         self.show_update = open && !later;
+        if later && matches!(self.update_status, update::Status::Failed { .. }) {
+            self.update_status = update::Status::Idle;
+        }
     }
 }
 
@@ -210,31 +336,58 @@ fn add_card(ui: &egui::Ui, rect: Rect, picture: egui::Vec2, response: &egui::Res
 
 fn welcome_start(ui: &mut egui::Ui, p: &Palette, action: &mut Option<TopAction>) {
     ui.label(semibold(t!("Start")));
-    ui.add_space(8.0);
-    if welcome_row(ui, p, icon::NEW_FILE, t!("New project"), None).clicked() {
+    ui.add_space(10.0);
+    if welcome_start_row(ui, p, icon::NEW_FILE, t!("New project"), Some("Ctrl+N")).clicked() {
         *action = Some(TopAction::NewProject);
     }
-    if welcome_row(ui, p, icon::FOLDER_OPEN, t!("Open folder"), None).clicked() {
+    if welcome_start_row(ui, p, icon::FOLDER_OPEN, t!("Open folder"), Some("Ctrl+O")).clicked() {
         *action = Some(TopAction::OpenFolder);
     }
-    if welcome_row(ui, p, icon::ZIP, t!("Import ZIP"), None).clicked() {
+    if welcome_start_row(ui, p, icon::ZIP, t!("Import ZIP"), None).clicked() {
         *action = Some(TopAction::ImportZip);
     }
-    if welcome_row(ui, p, icon::PEOPLE, t!("Join a shared project"), None).clicked() {
+    if welcome_start_row(ui, p, icon::PEOPLE, t!("Join a shared project"), None).clicked() {
         *action = Some(TopAction::Share);
     }
-    if welcome_row(ui, p, icon::BRANCH, t!("Clone from GitHub"), None).clicked() {
+    if welcome_start_row(ui, p, icon::BRANCH, t!("Clone Git repository"), None).clicked() {
         *action = Some(TopAction::Clone);
     }
 }
 
-fn welcome_recent(ui: &mut egui::Ui, p: &Palette, recent: &[PathBuf], action: &mut Option<TopAction>) {
+fn welcome_start_row(ui: &mut egui::Ui, p: &Palette, glyph: &str, title: &str, shortcut: Option<&str>) -> egui::Response {
+    let height = 36.0;
+    let (rect, response) = ui.allocate_exact_size(vec2(ui.available_width(), height), Sense::click());
+    response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, title));
+    let hover = ui.ctx().animate_bool_responsive(response.id, response.hovered() || response.has_focus());
+    let back = rect.expand2(vec2(6.0, 0.0));
+    ui.painter().rect_filled(back, CornerRadius::same(6), p.hover.gamma_multiply(hover));
+    ui.painter().text(pos2(rect.left() + 4.0, rect.center().y), Align2::LEFT_CENTER, glyph, icon_font(17.0), p.muted);
+    let x = rect.left() + 32.0;
+    let right_limit = if shortcut.is_some() { rect.right() - 56.0 } else { rect.right() - 4.0 };
+    let mut job = LayoutJob::simple_singleline(title.to_owned(), FontId::proportional(14.0), p.text);
+    job.wrap = egui::text::TextWrapping::truncate_at_width((right_limit - x).max(20.0));
+    let galley = ui.painter().layout_job(job);
+    ui.painter().galley(pos2(x, rect.center().y - galley.size().y / 2.0), galley, p.text);
+    if let Some(key) = shortcut {
+        crate::placement::shortcut_badge(ui, rect, key);
+    }
+    response.on_hover_cursor(egui::CursorIcon::PointingHand)
+}
+
+fn welcome_recent(
+    ui: &mut egui::Ui,
+    p: &Palette,
+    recent: &[PathBuf],
+    action: &mut Option<TopAction>,
+    reveal_path: &mut Option<PathBuf>,
+    remove_recent: &mut Option<PathBuf>,
+) {
     ui.label(semibold(t!("Recent projects")));
-    ui.add_space(8.0);
+    ui.add_space(10.0);
     if recent.is_empty() {
         ui.label(RichText::new(t!("Projects you open will be listed here.")).color(p.muted));
         ui.add_space(8.0);
-        if welcome_row(ui, p, icon::TEXT_FILE, t!("Open the example project"), None).clicked() {
+        if welcome_start_row(ui, p, icon::TEXT_FILE, t!("Open the example project"), None).clicked() {
             *action = Some(TopAction::OpenExample);
         }
         return;
@@ -242,38 +395,55 @@ fn welcome_recent(ui: &mut egui::Ui, p: &Palette, recent: &[PathBuf], action: &m
     for path in recent {
         let name = path.file_name().unwrap_or(path.as_os_str()).to_string_lossy();
         let folder = path.parent().map(project::short_path).unwrap_or_default();
-        let row = welcome_row(ui, p, icon::FOLDER, &name, Some(&folder));
-        if row.on_hover_text(path.display().to_string()).clicked() {
+        let height = 46.0;
+        let (rect, row_resp) = ui.allocate_exact_size(vec2(ui.available_width(), height), Sense::click());
+        row_resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, &name));
+        let btn_rect = Rect::from_center_size(pos2(rect.right() - 16.0, rect.center().y), vec2(26.0, 26.0));
+        let btn_resp = ui.interact(btn_rect, row_resp.id.with("reveal"), Sense::click());
+        let is_hovered = row_resp.hovered() || row_resp.has_focus() || btn_resp.hovered() || btn_resp.has_focus();
+        let hover = ui.ctx().animate_bool_responsive(row_resp.id, is_hovered);
+        let back = rect.expand2(vec2(6.0, 0.0));
+        ui.painter().rect_filled(back, CornerRadius::same(6), p.hover.gamma_multiply(hover));
+        ui.painter().text(pos2(rect.left() + 4.0, rect.center().y), Align2::LEFT_CENTER, icon::FOLDER, icon_font(17.0), p.muted);
+        let x = rect.left() + 32.0;
+        let text_right = if is_hovered { btn_rect.left() - 6.0 } else { rect.right() - 4.0 };
+        let line = |text: &str, size: f32, color| {
+            let mut job = LayoutJob::simple_singleline(text.to_owned(), FontId::proportional(size), color);
+            job.wrap = egui::text::TextWrapping::truncate_at_width((text_right - x).max(20.0));
+            ui.painter().layout_job(job)
+        };
+        let title_galley = line(&name, 14.0, p.text);
+        let detail_galley = line(&folder, 12.0, p.muted);
+        let top = rect.center().y - (title_galley.size().y + detail_galley.size().y + 2.0) / 2.0;
+        let below = top + title_galley.size().y + 2.0;
+        ui.painter().galley(pos2(x, top), title_galley, p.text);
+        ui.painter().galley(pos2(x, below), detail_galley, p.muted);
+
+        if is_hovered {
+            let btn_hover = ui.ctx().animate_bool_responsive(btn_resp.id, btn_resp.hovered());
+            ui.painter().rect_filled(btn_rect, CornerRadius::same(4), p.selected.gamma_multiply(btn_hover.max(0.4)));
+            ui.painter().text(btn_rect.center(), Align2::CENTER_CENTER, icon::FOLDER_OPEN, icon_font(14.0), p.text);
+            if btn_resp.on_hover_text(t!("Open project folder")).clicked() {
+                *reveal_path = Some(path.clone());
+            }
+        }
+        row_resp.context_menu(|ui| {
+            if ui.button(t!("Open project")).clicked() {
+                *action = Some(TopAction::OpenRecent(path.clone()));
+                ui.close();
+            }
+            if ui.button(t!("Open project folder")).clicked() {
+                *reveal_path = Some(path.clone());
+                ui.close();
+            }
+            ui.separator();
+            if ui.button(t!("Remove from recent")).clicked() {
+                *remove_recent = Some(path.clone());
+                ui.close();
+            }
+        });
+        if row_resp.on_hover_text(path.display().to_string()).on_hover_cursor(egui::CursorIcon::PointingHand).clicked() {
             *action = Some(TopAction::OpenRecent(path.clone()));
         }
     }
-}
-
-fn welcome_row(ui: &mut egui::Ui, p: &Palette, icon: &str, title: &str, detail: Option<&str>) -> egui::Response {
-    let height = if detail.is_some() { 46.0 } else { 34.0 };
-    let (rect, response) = ui.allocate_exact_size(vec2(ui.available_width(), height), Sense::click());
-    response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, title));
-    let hover = ui.ctx().animate_bool_responsive(response.id, response.hovered() || response.has_focus());
-    // The highlight reaches outside the column so the icons line up with the heading.
-    let back = rect.expand2(vec2(10.0, 0.0));
-    ui.painter().rect_filled(back, CornerRadius::same(6), p.hover.gamma_multiply(hover));
-    let icon_at = pos2(rect.left(), rect.center().y);
-    ui.painter().text(icon_at, Align2::LEFT_CENTER, icon, icon_font(18.0), p.muted);
-    let x = rect.left() + 30.0;
-    let line = |text: &str, size: f32, color| {
-        let mut job = LayoutJob::simple_singleline(text.to_owned(), FontId::proportional(size), color);
-        job.wrap = egui::text::TextWrapping::truncate_at_width(rect.right() - x);
-        ui.painter().layout_job(job)
-    };
-    let title = line(title, 14.0, p.text);
-    if let Some(detail) = detail {
-        let detail = line(detail, 12.0, p.muted);
-        let top = rect.center().y - (title.size().y + detail.size().y + 2.0) / 2.0;
-        let below = top + title.size().y + 2.0;
-        ui.painter().galley(pos2(x, top), title, p.text);
-        ui.painter().galley(pos2(x, below), detail, p.muted);
-    } else {
-        ui.painter().galley(pos2(x, rect.center().y - title.size().y / 2.0), title, p.text);
-    }
-    response.on_hover_cursor(egui::CursorIcon::PointingHand)
 }

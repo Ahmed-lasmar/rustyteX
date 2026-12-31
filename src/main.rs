@@ -27,6 +27,7 @@ mod math;
 mod packages;
 mod pdf;
 mod pictures;
+mod placement;
 mod preamble;
 mod preview;
 mod project;
@@ -60,7 +61,9 @@ use commands::CommandPalette;
 use compile::{compile_in, find_texbin, tex_version, CompileResult};
 use latex::Heading;
 use pdf::{Document, PageInfo, RenderKey};
-use project::{create_project, ensure_welcome, is_tex, is_text, list_tree, load_config, recent_add, save_config, Config, TreeItem};
+#[cfg(test)]
+use project::create_project;
+use project::{ensure_welcome, is_tex, is_text, list_tree, load_config, recent_add, save_config, Config, TreeItem};
 use spell::{Language, Speller};
 use synctex::SyncTex;
 use tools::Tool;
@@ -117,16 +120,23 @@ fn main() {
     if let Some(folder) = std::env::current_exe().ok().as_deref().and_then(Path::parent) {
         let _ = std::env::set_current_dir(folder);
     }
-    let viewport = egui::ViewportBuilder::default()
+    let initial_size = cfg.window_size.map_or(DEFAULT_WINDOW_SIZE, |(w, h)| [w, h]);
+    let mut viewport = egui::ViewportBuilder::default()
         .with_title("rustyteX")
         // Lets Wayland desktops match the window to rustytex.desktop.
         .with_app_id("rustytex")
         .with_icon(eframe::icon_data::from_png_bytes(include_bytes!("../packaging/rustytex.png")).expect("the bundled icon is a valid PNG"))
-        .with_inner_size([1380.0, 880.0])
-        .with_min_inner_size([1000.0, 640.0]);
+        .with_inner_size(initial_size)
+        .with_min_inner_size(MIN_WINDOW_SIZE)
+        .with_clamp_size_to_monitor_size(true);
+    if cfg.maximized {
+        viewport = viewport.with_maximized(true);
+    }
     #[cfg(target_os = "macos")]
-    let viewport = viewport.with_titlebar_shown(false).with_fullsize_content_view(true).with_title_shown(false);
-    let options = eframe::NativeOptions { viewport, centered: true, ..Default::default() };
+    {
+        viewport = viewport.with_titlebar_shown(false).with_fullsize_content_view(true).with_title_shown(false);
+    }
+    let options = eframe::NativeOptions { viewport, centered: !cfg.maximized, ..Default::default() };
     let started = std::sync::atomic::AtomicBool::new(false);
     let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
         let start = |cc: &eframe::CreationContext| -> Result<Box<dyn eframe::App>, _> {

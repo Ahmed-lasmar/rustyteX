@@ -151,12 +151,20 @@ fn read_all(text: &str, random: &mut Random) -> (Duration, &'static str) {
         highlight::check(text, a.min(b)..a.max(b));
     });
     timed("formulas", &mut || {
-        for f in math::formulas(text) {
-            math::normalized(text, &f);
+        let all = math::formulas(text);
+        for f in &all {
+            math::normalized(text, f);
         }
+        let expected = all.into_iter().find(|f| f.body.start <= a && a <= f.body.end);
+        assert_eq!(math::formula_at(text, a), expected);
     });
     timed("preamble", &mut || drop(math::preamble(text)));
-    timed("visual", &mut || visual::check(text, Some(range.clone())));
+    timed("visual", &mut || {
+        visual::check(text, Some(range.clone()));
+        let count = text.split('\n').count();
+        let (va, vb) = (random.below(count), random.below(count + 3));
+        visual::check_window(text, Some(range.clone()), va.min(vb)..va.max(vb));
+    });
     timed("format", &mut || {
         let mut edits = vec![
             format::wrap(text, range.clone(), "emph"),

@@ -9,10 +9,6 @@ msgid "Open LaTeX project folder"
 msgstr ""
 
 #: src/app/actions.rs
-msgid "Import project ZIP"
-msgstr ""
-
-#: src/app/actions.rs
 msgid "No project open."
 msgstr ""
 
@@ -61,7 +57,7 @@ msgid "Install the package of rustyteX for your system, which includes TeX, or i
 msgstr ""
 
 #: src/app/compiling.rs
-msgid "No .tex file found in this project. Create main.tex first."
+msgid "No .tex or .typ file found in this project. Create main.tex or main.typ first."
 msgstr ""
 
 #: src/app/compiling.rs
@@ -136,7 +132,7 @@ msgstr ""
 msgid "Replace all"
 msgstr ""
 
-#: src/app/dialogs.rs src/report.rs src/sync.rs src/tools.rs
+#: src/app/dialogs.rs src/report.rs src/sync.rs src/tools.rs src/view/welcome.rs
 msgid "Cancel"
 msgstr ""
 
@@ -152,20 +148,52 @@ msgstr ""
 msgid "My thesis"
 msgstr ""
 
-#: src/app/dialogs.rs
-msgid "Location"
+#: src/app/dialogs.rs src/sync.rs
+msgid "Location (parent folder)"
+msgstr ""
+
+#: src/app/dialogs.rs src/sync.rs
+msgid "Folder name"
 msgstr ""
 
 #: src/app/dialogs.rs
-msgid "Browse…"
-msgstr ""
-
-#: src/app/dialogs.rs
-msgid "Choose parent folder"
+msgid "my-thesis"
 msgstr ""
 
 #: src/app/dialogs.rs
 msgid "Create project"
+msgstr ""
+
+#: src/app/dialogs.rs src/project.rs
+msgid "Folder already exists and is not empty: {folder}"
+msgstr ""
+
+#: src/app/dialogs.rs src/commands.rs src/view/welcome.rs
+msgid "Import ZIP"
+msgstr ""
+
+#: src/app/dialogs.rs
+msgid "ZIP archive"
+msgstr ""
+
+#: src/app/dialogs.rs
+msgid "Choose a .zip file…"
+msgstr ""
+
+#: src/app/dialogs.rs src/placement.rs
+msgid "Browse…"
+msgstr ""
+
+#: src/app/dialogs.rs
+msgid "Import project ZIP"
+msgstr ""
+
+#: src/app/dialogs.rs
+msgid "Import"
+msgstr ""
+
+#: src/app/dialogs.rs
+msgid "Choose an existing ZIP archive."
 msgstr ""
 
 #: src/app/dialogs.rs src/commands.rs src/view/files.rs
@@ -213,6 +241,38 @@ msgid "Check for updates at startup"
 msgstr ""
 
 #: src/app/dialogs.rs
+msgid "Checking for updates…"
+msgstr ""
+
+#: src/app/dialogs.rs src/view/welcome.rs
+msgid "Downloading rustyteX {version}…"
+msgstr ""
+
+#: src/app/dialogs.rs src/view/welcome.rs
+msgid "Installing rustyteX {version}…"
+msgstr ""
+
+#: src/app/dialogs.rs src/view/welcome.rs
+msgid "rustyteX {version} is available"
+msgstr ""
+
+#: src/app/dialogs.rs src/view/welcome.rs
+msgid "Update"
+msgstr ""
+
+#: src/app/dialogs.rs src/view/welcome.rs
+msgid "Download"
+msgstr ""
+
+#: src/app/dialogs.rs src/commands.rs src/view.rs
+msgid "Check for updates"
+msgstr ""
+
+#: src/app.rs src/app/dialogs.rs
+msgid "You have the latest version."
+msgstr ""
+
+#: src/app/dialogs.rs
 msgid "Looking for the version…"
 msgstr ""
 
@@ -220,7 +280,7 @@ msgstr ""
 msgid "TeX is not installed."
 msgstr ""
 
-#: src/app/dialogs.rs src/share.rs src/sync.rs src/view/problems.rs
+#: src/app/dialogs.rs src/share.rs src/sync.rs src/theme.rs src/view/problems.rs
 msgid "Close"
 msgstr ""
 
@@ -230,6 +290,18 @@ msgstr ""
 
 #: src/app.rs
 msgid "Could not open {name}: {reason}."
+msgstr ""
+
+#: src/app.rs
+msgid "Save your file first, then try updating again."
+msgstr ""
+
+#: src/app.rs src/update.rs
+msgid "Update cancelled."
+msgstr ""
+
+#: src/app.rs
+msgid "The update is ready, but your file could not be saved. Save it first and restart rustyteX."
 msgstr ""
 
 #: src/app.rs
@@ -304,12 +376,12 @@ msgstr ""
 msgid "Could not open {name}: {why}."
 msgstr ""
 
-#: src/archive.rs
-msgid "Imported"
-msgstr ""
-
 #: src/archive.rs src/templates.rs
 msgid "Could not create the folder {folder}: {reason}."
+msgstr ""
+
+#: src/archive.rs
+msgid "Imported"
 msgstr ""
 
 #: src/archive.rs
@@ -516,6 +588,22 @@ msgstr ""
 msgid "Sync with GitHub"
 msgstr ""
 
+#: src/commands.rs src/sync.rs
+msgid "Sync with GitLab"
+msgstr ""
+
+#: src/commands.rs src/sync.rs
+msgid "Sync with Overleaf"
+msgstr ""
+
+#: src/commands.rs src/sync.rs
+msgid "Sync with Git"
+msgstr ""
+
+#: src/commands.rs src/view.rs src/view/files.rs src/view/welcome.rs
+msgid "Open project folder"
+msgstr ""
+
 #: src/commands.rs src/macos_menu.rs src/tools.rs src/view.rs
 msgid "Save"
 msgstr ""
@@ -564,12 +652,8 @@ msgstr ""
 msgid "Open folder"
 msgstr ""
 
-#: src/commands.rs src/view/welcome.rs
-msgid "Import ZIP"
-msgstr ""
-
 #: src/commands.rs src/sync.rs src/view/welcome.rs
-msgid "Clone from GitHub"
+msgid "Clone Git repository"
 msgstr ""
 
 #: src/commands.rs src/report.rs
@@ -626,6 +710,10 @@ msgstr ""
 
 #: src/compile/tex.rs
 msgid "Compilation was stopped, because it took too long or wrote too much. Look for a loop that never ends."
+msgstr ""
+
+#: src/compile/typst.rs
+msgid "Typst is not installed. Install it from typst.app or with your package manager."
 msgstr ""
 
 #: src/compile.rs
@@ -730,7 +818,7 @@ msgstr ""
 msgid "Copy"
 msgstr ""
 
-#: src/editor.rs
+#: src/editor.rs src/sync.rs
 msgid "Paste"
 msgstr ""
 
@@ -796,6 +884,18 @@ msgstr ""
 
 #: src/git.rs
 msgid "Enter an address such as https://github.com/name/project"
+msgstr ""
+
+#: src/git.rs
+msgid "Enter an address such as https://gitlab.com/name/project"
+msgstr ""
+
+#: src/git.rs
+msgid "Enter an address such as https://git.overleaf.com/1234567890abcdef"
+msgstr ""
+
+#: src/git.rs
+msgid "Enter a valid HTTPS or SSH Git repository address"
 msgstr ""
 
 #: src/git.rs
@@ -1538,90 +1638,6 @@ msgstr ""
 msgid "your command"
 msgstr ""
 
-#: src/macos_menu.rs src/view.rs
-msgid "Quit"
-msgstr ""
-
-#: src/macos_menu.rs src/view.rs
-msgid "New project…"
-msgstr ""
-
-#: src/macos_menu.rs src/view.rs
-msgid "New file…"
-msgstr ""
-
-#: src/macos_menu.rs src/view.rs
-msgid "Open folder…"
-msgstr ""
-
-#: src/macos_menu.rs src/view.rs
-msgid "Open recent"
-msgstr ""
-
-#: src/macos_menu.rs src/view.rs
-msgid "Import ZIP…"
-msgstr ""
-
-#: src/macos_menu.rs src/view.rs
-msgid "Clone from GitHub…"
-msgstr ""
-
-#: src/macos_menu.rs src/view.rs
-msgid "Export PDF…"
-msgstr ""
-
-#: src/macos_menu.rs src/view.rs
-msgid "Work together…"
-msgstr ""
-
-#: src/macos_menu.rs src/view.rs
-msgid "Sync with GitHub…"
-msgstr ""
-
-#: src/macos_menu.rs src/view.rs
-msgid "Export project as ZIP…"
-msgstr ""
-
-#: src/macos_menu.rs src/view.rs
-msgid "File"
-msgstr ""
-
-#: src/macos_menu.rs src/view.rs
-msgid "Edit"
-msgstr ""
-
-#: src/macos_menu.rs src/view.rs
-msgid "Insert"
-msgstr ""
-
-#: src/macos_menu.rs src/view.rs
-msgid "Command palette…"
-msgstr ""
-
-#: src/macos_menu.rs src/view.rs
-msgid "Live preview"
-msgstr ""
-
-#: src/macos_menu.rs src/view.rs
-msgid "Language"
-msgstr ""
-
-#: src/macos_menu.rs src/view.rs
-msgid "Spelling"
-msgstr ""
-
-#: src/macos_menu.rs src/view.rs
-msgid "View"
-msgstr ""
-
-#: src/macos_menu.rs src/view.rs
-msgid "Report a problem…"
-msgstr ""
-
-#: src/macos_menu.rs src/view.rs
-msgid "Help"
-msgstr ""
-
 #: src/main.rs
 msgid "rustyteX cannot open its window. Update the driver of your graphics card, restart the computer, then try again."
 msgstr ""
@@ -1654,7 +1670,7 @@ msgstr ""
 msgid "Install the package with the program you installed TeX with."
 msgstr ""
 
-#: src/packages.rs
+#: src/packages.rs src/update.rs
 msgid "Nothing was installed, because the password was not entered."
 msgstr ""
 
@@ -1692,6 +1708,50 @@ msgstr ""
 
 #: src/pdf.rs
 msgid "Rendered page is empty."
+msgstr ""
+
+#: src/placement.rs
+msgid "Choose a parent folder."
+msgstr ""
+
+#: src/placement.rs
+msgid "This folder already exists and is not empty."
+msgstr ""
+
+#: src/placement.rs
+msgid "\"{name}\" already exists and is not empty."
+msgstr ""
+
+#: src/placement.rs
+msgid "Selected folder \"{folder}\" is empty."
+msgstr ""
+
+#: src/placement.rs
+msgid "Use this empty folder directly"
+msgstr ""
+
+#: src/placement.rs
+msgid "Use {name}"
+msgstr ""
+
+#: src/placement.rs
+msgid "Using empty folder:"
+msgstr ""
+
+#: src/placement.rs
+msgid "Will create:"
+msgstr ""
+
+#: src/placement.rs
+msgid "Recent folders"
+msgstr ""
+
+#: src/placement.rs
+msgid "Default"
+msgstr ""
+
+#: src/placement.rs
+msgid "Choose parent folder"
 msgstr ""
 
 #: src/preview.rs
@@ -1802,10 +1862,6 @@ msgstr ""
 msgid "Windows keeps the name {name} for itself. Choose another one."
 msgstr ""
 
-#: src/project.rs
-msgid "Folder already exists and is not empty: {folder}"
-msgstr ""
-
 #: src/report.rs
 msgid "What did you do, and what happened?"
 msgstr ""
@@ -1890,6 +1946,10 @@ msgstr ""
 
 #: src/share.rs
 msgid "Invitation"
+msgstr ""
+
+#: src/share.rs
+msgid "Save copy in"
 msgstr ""
 
 #: src/share.rs
@@ -2081,14 +2141,58 @@ msgid "This file is damaged."
 msgstr ""
 
 #: src/sync.rs
+msgid "Pushed to GitHub"
+msgstr ""
+
+#: src/sync.rs
+msgid "Pushed to GitLab"
+msgstr ""
+
+#: src/sync.rs
+msgid "Pushed to Overleaf"
+msgstr ""
+
+#: src/sync.rs
+msgid "Pushed to Git server"
+msgstr ""
+
+#: src/sync.rs
+msgid "Up to date with GitHub"
+msgstr ""
+
+#: src/sync.rs
+msgid "Up to date with GitLab"
+msgstr ""
+
+#: src/sync.rs
+msgid "Up to date with Overleaf"
+msgstr ""
+
+#: src/sync.rs
+msgid "Up to date"
+msgstr ""
+
+#: src/sync.rs
 msgid "Syncing with GitHub needs the free program Git, which is not installed yet."
+msgstr ""
+
+#: src/sync.rs
+msgid "Syncing with GitLab needs the free program Git, which is not installed yet."
+msgstr ""
+
+#: src/sync.rs
+msgid "Syncing with Overleaf needs the free program Git, which is not installed yet."
+msgstr ""
+
+#: src/sync.rs
+msgid "Cloning and syncing needs the free program Git, which is not installed yet."
 msgstr ""
 
 #: src/sync.rs
 msgid "Install Git"
 msgstr ""
 
-#: src/sync.rs
+#: src/sync.rs src/view/welcome.rs
 msgid "Your system may ask for your password."
 msgstr ""
 
@@ -2109,13 +2213,55 @@ msgid "Checking GitHub…"
 msgstr ""
 
 #: src/sync.rs
+msgid "Checking GitLab…"
+msgstr ""
+
+#: src/sync.rs
+msgid "Checking Overleaf…"
+msgstr ""
+
+#: src/sync.rs
+msgid "Checking Git server…"
+msgstr ""
+
+#: src/sync.rs
 msgid "GitHub: {count} file not committed"
 msgid_plural "GitHub: {count} files not committed"
 msgstr[0] ""
 msgstr[1] ""
 
 #: src/sync.rs
+msgid "GitLab: {count} file not committed"
+msgid_plural "GitLab: {count} files not committed"
+msgstr[0] ""
+msgstr[1] ""
+
+#: src/sync.rs
+msgid "Overleaf: {count} file not committed"
+msgid_plural "Overleaf: {count} files not committed"
+msgstr[0] ""
+msgstr[1] ""
+
+#: src/sync.rs
+msgid "Git: {count} file not committed"
+msgid_plural "Git: {count} files not committed"
+msgstr[0] ""
+msgstr[1] ""
+
+#: src/sync.rs
 msgid "GitHub: there are new changes to pull"
+msgstr ""
+
+#: src/sync.rs
+msgid "GitLab: there are new changes to pull"
+msgstr ""
+
+#: src/sync.rs
+msgid "Overleaf: there are new changes to pull"
+msgstr ""
+
+#: src/sync.rs
+msgid "Git: there are new changes to pull"
 msgstr ""
 
 #: src/sync.rs
@@ -2125,7 +2271,37 @@ msgstr[0] ""
 msgstr[1] ""
 
 #: src/sync.rs
+msgid "GitLab: {count} commit not pushed"
+msgid_plural "GitLab: {count} commits not pushed"
+msgstr[0] ""
+msgstr[1] ""
+
+#: src/sync.rs
+msgid "Overleaf: {count} commit not pushed"
+msgid_plural "Overleaf: {count} commits not pushed"
+msgstr[0] ""
+msgstr[1] ""
+
+#: src/sync.rs
+msgid "Git: {count} commit not pushed"
+msgid_plural "Git: {count} commits not pushed"
+msgstr[0] ""
+msgstr[1] ""
+
+#: src/sync.rs
 msgid "GitHub: everything is saved"
+msgstr ""
+
+#: src/sync.rs
+msgid "GitLab: everything is saved"
+msgstr ""
+
+#: src/sync.rs
+msgid "Overleaf: everything is saved"
+msgstr ""
+
+#: src/sync.rs
+msgid "Git: everything is saved"
 msgstr ""
 
 #: src/sync.rs
@@ -2141,10 +2317,22 @@ msgid "Keep this project on GitHub to have a backup and to work on it with other
 msgstr ""
 
 #: src/sync.rs
-msgid "1. Create an empty repository"
+msgid "Keep this project on GitLab to have a backup and to work on it with others."
 msgstr ""
 
 #: src/sync.rs
+msgid "Keep this project on Overleaf to have a backup and to work on it with others."
+msgstr ""
+
+#: src/sync.rs
+msgid "Keep this project on a Git server to have a backup and to work on it with others."
+msgstr ""
+
+#: src/sync.rs
+msgid "1. Create an empty repository"
+msgstr ""
+
+#: src/sync.rs src/view/welcome.rs
 msgid "Open"
 msgstr ""
 
@@ -2197,12 +2385,32 @@ msgid "Your email"
 msgstr ""
 
 #: src/sync.rs
-msgid "Pushed to GitHub"
+msgid "Changes committed"
 msgstr ""
 
 #: src/sync.rs
-msgid "Changes committed"
-msgstr ""
+msgid "{count} new commit to pull from GitHub."
+msgid_plural "{count} new commits to pull from GitHub."
+msgstr[0] ""
+msgstr[1] ""
+
+#: src/sync.rs
+msgid "{count} new commit to pull from GitLab."
+msgid_plural "{count} new commits to pull from GitLab."
+msgstr[0] ""
+msgstr[1] ""
+
+#: src/sync.rs
+msgid "{count} new commit to pull from Overleaf."
+msgid_plural "{count} new commits to pull from Overleaf."
+msgstr[0] ""
+msgstr[1] ""
+
+#: src/sync.rs
+msgid "{count} new commit to pull."
+msgid_plural "{count} new commits to pull."
+msgstr[0] ""
+msgstr[1] ""
 
 #: src/sync.rs
 msgid "Saved only on this computer."
@@ -2213,18 +2421,36 @@ msgid "This branch is not on GitHub yet."
 msgstr ""
 
 #: src/sync.rs
+msgid "This branch is not on GitLab yet."
+msgstr ""
+
+#: src/sync.rs
+msgid "This branch is not on Overleaf yet."
+msgstr ""
+
+#: src/sync.rs
+msgid "This branch is not on the server yet."
+msgstr ""
+
+#: src/sync.rs
 msgid "Up to date with GitHub."
+msgstr ""
+
+#: src/sync.rs
+msgid "Up to date with GitLab."
+msgstr ""
+
+#: src/sync.rs
+msgid "Up to date with Overleaf."
+msgstr ""
+
+#: src/sync.rs
+msgid "Up to date."
 msgstr ""
 
 #: src/sync.rs
 msgid "{count} commit not pushed yet."
 msgid_plural "{count} commits not pushed yet."
-msgstr[0] ""
-msgstr[1] ""
-
-#: src/sync.rs
-msgid "{count} new commit to pull from GitHub."
-msgid_plural "{count} new commits to pull from GitHub."
 msgstr[0] ""
 msgstr[1] ""
 
@@ -2283,11 +2509,11 @@ msgid "Pulling…"
 msgstr ""
 
 #: src/sync.rs
-msgid "Up to date with GitHub"
+msgid "Repository URL"
 msgstr ""
 
 #: src/sync.rs
-msgid "Folder for the copy"
+msgid "GitHub, GitLab, Overleaf, or any HTTPS / SSH Git address"
 msgstr ""
 
 #: src/sync.rs
@@ -2566,7 +2792,7 @@ msgstr ""
 msgid "Installing…"
 msgstr ""
 
-#: src/tools.rs
+#: src/tools.rs src/view/welcome.rs
 msgid "Try again"
 msgstr ""
 
@@ -2588,6 +2814,70 @@ msgstr ""
 
 #: src/tools.rs
 msgid "{file} was installed, but TeX still does not find it."
+msgstr ""
+
+#: src/update.rs
+msgid "Could not check for updates. Check your internet connection and try again."
+msgstr ""
+
+#: src/update.rs
+msgid "Could not read the downloaded update: {reason}."
+msgstr ""
+
+#: src/update.rs
+msgid "The downloaded update was damaged. Try again."
+msgstr ""
+
+#: src/update.rs
+msgid "Could not prepare a folder for the update: {reason}."
+msgstr ""
+
+#: src/update.rs
+msgid "Could not prepare a folder for the update."
+msgstr ""
+
+#: src/update.rs
+msgid "Could not download the update: {reason}."
+msgstr ""
+
+#: src/update.rs
+msgid "Could not download the checksums for this update. Try again or download it in your browser."
+msgstr ""
+
+#: src/update.rs
+msgid "Could not verify this update because its checksum is missing. Download it in your browser."
+msgstr ""
+
+#: src/update.rs
+msgid "Could not download the update. Check your internet connection and try again."
+msgstr ""
+
+#: src/update.rs
+msgid "Could not download the update: {detail}."
+msgstr ""
+
+#: src/update.rs
+msgid "Download this update in your browser."
+msgstr ""
+
+#: src/update.rs
+msgid "Could not install the update: {reason}."
+msgstr ""
+
+#: src/update.rs
+msgid "Could not install the update. Download it in your browser instead."
+msgstr ""
+
+#: src/update.rs
+msgid "Could not install the update: {detail}"
+msgstr ""
+
+#: src/update.rs
+msgid "Could not start the installer: {reason}."
+msgstr ""
+
+#: src/update.rs
+msgid "The update is installed, but rustyteX could not restart: {reason}. Open it again manually."
 msgstr ""
 
 #: src/view/files.rs
@@ -2671,11 +2961,15 @@ msgid "Write LaTeX and read the PDF, offline."
 msgstr ""
 
 #: src/view/welcome.rs
-msgid "rustyteX {version} is available"
+msgid "Projects folder:"
 msgstr ""
 
 #: src/view/welcome.rs
-msgid "You have {version}"
+msgid "Change…"
+msgstr ""
+
+#: src/view/welcome.rs
+msgid "Choose default projects folder"
 msgstr ""
 
 #: src/view/welcome.rs
@@ -2683,7 +2977,7 @@ msgid "Later"
 msgstr ""
 
 #: src/view/welcome.rs
-msgid "Download"
+msgid "You have {version}"
 msgstr ""
 
 #: src/view/welcome.rs
@@ -2710,8 +3004,112 @@ msgstr ""
 msgid "Open the example project"
 msgstr ""
 
+#: src/view/welcome.rs
+msgid "Open project"
+msgstr ""
+
+#: src/view/welcome.rs
+msgid "Remove from recent"
+msgstr ""
+
+#: src/macos_menu.rs src/view.rs
+msgid "File"
+msgstr ""
+
+#: src/macos_menu.rs src/view.rs
+msgid "New project…"
+msgstr ""
+
+#: src/macos_menu.rs src/view.rs
+msgid "New file…"
+msgstr ""
+
+#: src/macos_menu.rs src/view.rs
+msgid "Open folder…"
+msgstr ""
+
+#: src/macos_menu.rs src/view.rs
+msgid "Open recent"
+msgstr ""
+
+#: src/macos_menu.rs src/view.rs
+msgid "Import ZIP…"
+msgstr ""
+
+#: src/macos_menu.rs src/view.rs
+msgid "Clone Git repository…"
+msgstr ""
+
+#: src/macos_menu.rs src/view.rs
+msgid "Export PDF…"
+msgstr ""
+
+#: src/macos_menu.rs src/view.rs
+msgid "Work together…"
+msgstr ""
+
+#: src/macos_menu.rs src/view.rs
+msgid "Sync with GitHub…"
+msgstr ""
+
+#: src/view.rs
+msgid "Sync with GitLab…"
+msgstr ""
+
+#: src/view.rs
+msgid "Sync with Overleaf…"
+msgstr ""
+
+#: src/view.rs
+msgid "Sync with Git…"
+msgstr ""
+
+#: src/macos_menu.rs src/view.rs
+msgid "Export project as ZIP…"
+msgstr ""
+
+#: src/macos_menu.rs src/view.rs
+msgid "Quit"
+msgstr ""
+
+#: src/macos_menu.rs src/view.rs
+msgid "Edit"
+msgstr ""
+
+#: src/macos_menu.rs src/view.rs
+msgid "Insert"
+msgstr ""
+
+#: src/macos_menu.rs src/view.rs
+msgid "View"
+msgstr ""
+
+#: src/macos_menu.rs src/view.rs
+msgid "Command palette…"
+msgstr ""
+
+#: src/macos_menu.rs src/view.rs
+msgid "Live preview"
+msgstr ""
+
 #: src/view.rs
 msgid "Compile by itself after typing"
+msgstr ""
+
+#: src/macos_menu.rs src/view.rs
+msgid "Language"
+msgstr ""
+
+#: src/macos_menu.rs src/view.rs
+msgid "Spelling"
+msgstr ""
+
+#: src/macos_menu.rs src/view.rs
+msgid "Help"
+msgstr ""
+
+#: src/macos_menu.rs src/view.rs
+msgid "Report a problem…"
 msgstr ""
 
 #: src/view.rs

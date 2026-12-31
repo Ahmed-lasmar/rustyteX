@@ -1,6 +1,6 @@
 [package]
 name = "rustytex"
-version = "3.1.1"
+version = "3.1.3"
 edition = "2021"
 description = "Offline desktop LaTeX editor and compiler for Windows and Linux"
 license = "MIT"
@@ -20,6 +20,8 @@ getrandom = "0.4"
 icu_normalizer = { version = "2.4", default-features = false, features = ["compiled_data"] }
 operational-transform = "0.6"
 rfd = "0.18"
+# Already in Cargo.lock via snow; verifies downloaded updates against SHA256SUMS.txt.
+sha2 = { version = "0.11", default-features = false }
 snow = "0.10"
 spellbook = "0.4.2"
 zip = { version = "9", default-features = false, features = ["deflate"] }

@@ -11,13 +11,37 @@ pub use actions::TopAction;
 #[cfg(test)]
 pub use compiling::COMPLETE_EVERY;
 pub use compiling::{no_tex_help, News};
-pub use dialogs::Dialog;
+pub use dialogs::{Dialog, ImportZipForm};
 pub use open_project::ProjectState;
 pub use pages::{page_column, render_width, PdfState, Zoom, PAGE_GAP};
 
 use super::*;
 
 pub const AUTOSAVE_DELAY: Duration = Duration::from_millis(400);
+/// Widescreen 16:9 initial fallback size before the monitor's exact geometry is reported.
+pub const DEFAULT_WINDOW_SIZE: [f32; 2] = [1520.0, 855.0];
+pub const MIN_WINDOW_SIZE: [f32; 2] = [960.0, 560.0];
+
+/// Computes a monitor-proportional initial inner window size `(inner_size, maximize)` for any
+/// display aspect ratio and DPI (compact laptops, 16:9, 16:10, 3:2, 4:3, 21:9 and 32:9 ultrawides).
+pub fn ideal_window_size(monitor: egui::Vec2) -> (egui::Vec2, bool) {
+    let mw = monitor.x.max(MIN_WINDOW_SIZE[0]);
+    let mh = monitor.y.max(MIN_WINDOW_SIZE[1]);
+    let taskbar = (mh * 0.045).clamp(36.0, 56.0);
+    let titlebar = 30.0;
+    let usable_h = (mh - taskbar).max(MIN_WINDOW_SIZE[1] + titlebar);
+    // Compact logical viewports (e.g. 1366×768 or 1080p @ 150% = 1280×720) open maximized so the
+    // three-pane workspace never feels cramped, while still setting a balanced restore size.
+    let compact = mw < 1440.0 || mh < 840.0;
+    // Cap effective aspect ratio on 21:9 / 32:9 ultrawides so the default window frames the
+    // workspace comfortably instead of stretching across the entire monitor width.
+    let eff_w = mw.min(mh * 2.15);
+    let coverage = if compact { 0.88 } else { 0.84_f32.min(1120.0 / usable_h) };
+    let outer_w = (eff_w * coverage).round().clamp(MIN_WINDOW_SIZE[0], mw);
+    let outer_h = (usable_h * coverage).round().clamp(MIN_WINDOW_SIZE[1] + titlebar, usable_h);
+    let inner = egui::vec2(outer_w, (outer_h - titlebar).max(MIN_WINDOW_SIZE[1]).round());
+    (inner, compact)
+}
 
 #[derive(Clone, Copy, Debug, PartialEq, Hash)]
 pub enum BottomTab {
@@ -77,8 +101,13 @@ pub struct App {
     pub toast: Option<(String, bool, Instant)>,
     pub show_about: bool,
     pub update_rx: Option<Receiver<Option<String>>>,
+    pub update_check_rx: Option<Receiver<Result<Option<String>, String>>>,
     pub update: Option<String>,
     pub show_update: bool,
+    pub update_status: update::Status,
+    pub update_job: Option<(Receiver<update::Event>, Arc<std::sync::atomic::AtomicBool>)>,
+    #[cfg(test)]
+    pub test_install_kind: Option<update::InstallKind>,
     /// Where the colors are between the light (0) and dark (1) theme.
     pub darkness: f32,
     pub show_files: bool,
@@ -121,6 +150,8 @@ pub struct App {
     pub show_row: bool,
     pub show_thumbs: bool,
     pub tools: tools::Tools,
+    pub galley_index: editor::GalleyIndex,
+    pub text_cache: editor::TextCache,
     pub git: sync::GitPanel,
     pub share: Option<share::Share>,
     pub packages: tools::Packages,
@@ -141,6 +172,11 @@ pub struct App {
     pub welcome_since: Instant,
     /// The user was told that the text cannot be saved, so closing again closes the window.
     pub warned: bool,
+    /// Whether the window geometry has already been restored from config or fitted to the monitor.
+    pub window_fitted: bool,
+    /// Last available widths used to rescale side panels proportionally when the window resizes.
+    pub files_avail_width: Option<f32>,
+    pub pdf_avail_width: Option<f32>,
 }
 
 impl App {
@@ -151,6 +187,7 @@ impl App {
 
         let texbin = find_texbin();
         let tex_version = ask_tex_version(texbin.clone());
+        let window_fitted = cfg.window_size.is_some() || cfg.maximized;
 
         let mut app = Self {
             cfg,
@@ -175,8 +212,13 @@ impl App {
             toast: None,
             show_about: false,
             update_rx: None,
+            update_check_rx: None,
             update: None,
             show_update: false,
+            update_status: update::Status::Idle,
+            update_job: None,
+            #[cfg(test)]
+            test_install_kind: None,
             darkness,
             show_files: true,
             bottom_tab: BottomTab::Problems,
@@ -207,6 +249,8 @@ impl App {
             show_row: false,
             show_thumbs: false,
             tools: Default::default(),
+            galley_index: Default::default(),
+            text_cache: Default::default(),
             git: Default::default(),
             share: None,
             packages: Default::default(),
@@ -225,6 +269,9 @@ impl App {
             // At the start the page is there at once, without the animation.
             welcome_since: Instant::now().checked_sub(Duration::from_secs(1)).unwrap_or_else(Instant::now),
             warned: false,
+            window_fitted,
+            files_avail_width: None,
+            pdf_avail_width: None,
         };
         if app.cfg.check_updates {
             app.start_update_check(ctx);
@@ -280,6 +327,14 @@ impl App {
         true
     }
 
+    pub fn effective_install_kind(&self) -> update::InstallKind {
+        #[cfg(test)]
+        if let Some(kind) = self.test_install_kind {
+            return kind;
+        }
+        update::install_kind()
+    }
+
     pub fn start_update_check(&mut self, ctx: &egui::Context) {
         let (tx, rx) = mpsc::channel();
         let ctx = ctx.clone();
@@ -288,6 +343,165 @@ impl App {
             ctx.request_repaint();
         });
         self.update_rx = Some(rx);
+    }
+
+    pub fn check_updates_manual(&mut self, ctx: &egui::Context) {
+        if self.update_check_rx.is_some()
+            || matches!(self.update_status, update::Status::Downloading { .. } | update::Status::Installing(_))
+        {
+            return;
+        }
+        self.update_status = update::Status::Checking;
+        let (tx, rx) = mpsc::channel();
+        let ctx = ctx.clone();
+        std::thread::spawn(move || {
+            let _ = tx.send(update::check_latest());
+            ctx.request_repaint();
+        });
+        self.update_check_rx = Some(rx);
+    }
+
+    pub fn start_update(&mut self, ctx: &egui::Context) {
+        if self.update_job.is_some() {
+            return;
+        }
+        let Some(version) = self.update.clone() else {
+            return;
+        };
+        let kind = self.effective_install_kind();
+        if !kind.supports_in_app() {
+            ctx.open_url(egui::OpenUrl::new_tab(update::RELEASES_URL));
+            return;
+        }
+        if !self.save_active() {
+            self.update_status =
+                update::Status::Failed { version, message: t!("Save your file first, then try updating again.").to_owned() };
+            self.show_update = true;
+            return;
+        }
+        let Some(exe) = update::original_exe().map(Path::to_path_buf) else {
+            ctx.open_url(egui::OpenUrl::new_tab(update::RELEASES_URL));
+            return;
+        };
+        let project = self.project.as_ref().map(|p| p.root.clone());
+        self.compile_stop.request();
+        self.show_update = true;
+        self.update_status = update::Status::Downloading { version: version.clone(), downloaded: 0, total: None };
+        let stop = Arc::new(std::sync::atomic::AtomicBool::new(false));
+        let stop_bg = stop.clone();
+        let (tx, rx) = mpsc::channel();
+        let ctx_bg = ctx.clone();
+        std::thread::spawn(move || {
+            update::run_update(&version, kind, &exe, project.as_deref(), &stop_bg, |event| {
+                let _ = tx.send(event);
+                ctx_bg.request_repaint();
+            });
+        });
+        self.update_job = Some((rx, stop));
+    }
+
+    pub fn cancel_update(&mut self) {
+        if let Some((_, stop)) = &self.update_job {
+            stop.store(true, std::sync::atomic::Ordering::Relaxed);
+        }
+    }
+
+    pub fn poll_update(&mut self, ctx: &egui::Context) {
+        if let Some(found) = self.update_rx.as_ref().and_then(|rx| rx.try_recv().ok()) {
+            self.update_rx = None;
+            if let Some(version) = found {
+                self.update = Some(version);
+                self.show_update = true;
+            }
+        }
+        if let Some(result) = self.update_check_rx.as_ref().and_then(|rx| rx.try_recv().ok()) {
+            self.update_check_rx = None;
+            match result {
+                Ok(Some(version)) => {
+                    self.update = Some(version);
+                    self.show_update = true;
+                    self.update_status = update::Status::Idle;
+                }
+                Ok(None) => {
+                    self.update = None;
+                    self.show_update = false;
+                    self.update_status = update::Status::UpToDate;
+                    if !self.show_about {
+                        self.toast(t!("You have the latest version."), false);
+                    }
+                }
+                Err(message) => {
+                    self.update_status = update::Status::CheckFailed(message.clone());
+                    if !self.show_about {
+                        self.toast(message, true);
+                    }
+                }
+            }
+        }
+        let mut finished = false;
+        let mut relaunch = None;
+        if let Some((rx, _)) = self.update_job.as_ref() {
+            while let Ok(event) = rx.try_recv() {
+                match event {
+                    update::Event::Progress { downloaded, total } => {
+                        if let Some(version) = self.update.clone() {
+                            self.update_status = update::Status::Downloading { version, downloaded, total };
+                        }
+                    }
+                    update::Event::Installing => {
+                        if let Some(version) = self.update.clone() {
+                            self.update_status = update::Status::Installing(version);
+                        }
+                    }
+                    update::Event::DoneRelaunch { kind } => {
+                        finished = true;
+                        relaunch = Some(kind);
+                    }
+                    update::Event::Failed(message) => {
+                        finished = true;
+                        if message == t!("Update cancelled.") {
+                            self.update_status = update::Status::Idle;
+                        } else if let Some(version) = self.update.clone() {
+                            self.update_status = update::Status::Failed { version, message };
+                            self.show_update = true;
+                        }
+                    }
+                }
+            }
+        }
+        if finished {
+            self.update_job = None;
+        }
+        if let Some(kind) = relaunch {
+            if !self.save_active() {
+                if let Some(version) = self.update.clone() {
+                    self.update_status = update::Status::Failed {
+                        version,
+                        message: t!("The update is ready, but your file could not be saved. Save it first and restart rustyteX.")
+                            .to_owned(),
+                    };
+                }
+                return;
+            }
+            save_config(&self.cfg);
+            self.compile_stop.request();
+            if matches!(kind, update::InstallKind::LinuxDeb | update::InstallKind::LinuxRpm | update::InstallKind::LinuxArch) {
+                if let Some(exe) = update::original_exe() {
+                    let project = self.project.as_ref().map(|p| p.root.as_path());
+                    if let Err(e) = update::spawn_relaunch(exe, project) {
+                        self.update_status = update::Status::Idle;
+                        self.show_update = false;
+                        self.toast(e, true);
+                        return;
+                    }
+                }
+            }
+            self.warned = true;
+            ctx.send_viewport_cmd(egui::ViewportCommand::Close);
+        }
+        if self.update_job.is_some() || self.update_check_rx.is_some() {
+            ctx.request_repaint_after(Duration::from_millis(100));
+        }
     }
 
     pub fn toast(&mut self, msg: impl Into<String>, err: bool) {
@@ -404,6 +618,7 @@ impl App {
         self.project = Some(p);
         self.show_row = true;
         self.reset_document();
+        self.git.refresh = true;
 
         self.cfg.last_project = Some(dir.clone());
         recent_add(&mut self.cfg.recent, &dir);
@@ -519,11 +734,36 @@ impl App {
     pub fn import(&mut self, zip: &Path, ctx: &egui::Context) {
         let text = t!("Importing {name}…", name = zip.file_name().unwrap_or_default().to_string_lossy());
         let zip = zip.to_owned();
-        let workspace = if cfg!(test) { zip.with_extension("imported") } else { project::default_workspace() };
+        let workspace = if cfg!(test) { zip.with_extension("imported") } else { project::active_workspace(&self.cfg) };
         self.work(
             ctx,
             text,
             move || archive::import(&zip, &workspace),
+            |app, ctx, result| match result {
+                Ok((dir, renamed)) => {
+                    if app.open_project(dir, ctx, true) {
+                        let note = match renamed {
+                            0 => t!("Project imported from ZIP").to_owned(),
+                            1 => t!("Project imported. One file has a new name, because Windows does not allow the old one").into(),
+                            n => {
+                                t!("Project imported. {count} files have new names, because Windows does not allow the old ones", count = n)
+                            }
+                        };
+                        app.toast(note, false);
+                    }
+                }
+                Err(e) => app.toast(e, true),
+            },
+        );
+    }
+
+    pub fn import_into(&mut self, zip: &Path, target: PathBuf, ctx: &egui::Context) {
+        let text = t!("Importing {name}…", name = zip.file_name().unwrap_or_default().to_string_lossy());
+        let zip = zip.to_owned();
+        self.work(
+            ctx,
+            text,
+            move || archive::import_into(&zip, &target),
             |app, ctx, result| match result {
                 Ok((dir, renamed)) => {
                     if app.open_project(dir, ctx, true) {
@@ -629,7 +869,7 @@ impl App {
         let language = match self.cfg.spelling {
             _ if self.project.is_none() => return,
             Language::Auto => {
-                if self.language_for != Some(self.revision) {
+                if self.language_for != Some(self.revision) && !self.project.as_ref().is_some_and(|p| p.stale) {
                     self.language_for = Some(self.revision);
                     let project = self.project.as_ref();
                     // The packages may be in a file that the document includes.
@@ -682,13 +922,69 @@ impl App {
         }
     }
 
+    /// Adapts the initial window size to the current monitor's aspect ratio and tracks user resizes.
+    pub fn sync_window(&mut self, ctx: &egui::Context) {
+        let (monitor, inner_rect, maximized, fullscreen, minimized) = ctx.input(|i| {
+            let vp = i.viewport();
+            (vp.monitor_size, vp.inner_rect, vp.maximized, vp.fullscreen, vp.minimized)
+        });
+        if self.presentation.is_some() || fullscreen == Some(true) || minimized == Some(true) {
+            return;
+        }
+        if !self.window_fitted {
+            if let Some(monitor) = monitor.filter(|m| m.x >= MIN_WINDOW_SIZE[0] && m.y >= MIN_WINDOW_SIZE[1]) {
+                self.window_fitted = true;
+                let (ideal, maximize) = ideal_window_size(monitor);
+                self.cfg.window_size = Some((ideal.x, ideal.y));
+                self.cfg.maximized = maximize;
+                ctx.send_viewport_cmd(egui::ViewportCommand::InnerSize(ideal));
+                let taskbar = (monitor.y * 0.045).clamp(36.0, 56.0);
+                let outer = egui::vec2(ideal.x, ideal.y + 30.0);
+                let pos = egui::pos2(((monitor.x - outer.x) * 0.5).max(0.0), ((monitor.y - taskbar - outer.y) * 0.5).max(0.0));
+                ctx.send_viewport_cmd(egui::ViewportCommand::OuterPosition(pos));
+                if maximize {
+                    ctx.send_viewport_cmd(egui::ViewportCommand::Maximized(true));
+                }
+                save_config(&self.cfg);
+                return;
+            }
+        }
+        let mut save = false;
+        if let Some(max) = maximized {
+            if self.cfg.maximized != max {
+                self.cfg.maximized = max;
+                self.window_fitted = true;
+                save = true;
+            }
+        }
+        if maximized != Some(true) {
+            if let Some(size) = inner_rect.map(|r| r.size()).filter(|s| s.x >= 600.0 && s.y >= 400.0) {
+                let rounded = (size.x.round(), size.y.round());
+                let is_fallback = (rounded.0 - DEFAULT_WINDOW_SIZE[0]).abs() <= 2.0 && (rounded.1 - DEFAULT_WINDOW_SIZE[1]).abs() <= 2.0;
+                if self.window_fitted || !is_fallback {
+                    self.window_fitted = true;
+                    let significant =
+                        self.cfg.window_size.is_none_or(|(w, h)| (w - rounded.0).abs() >= 2.0 || (h - rounded.1).abs() >= 2.0);
+                    if significant {
+                        self.cfg.window_size = Some(rounded);
+                    }
+                }
+            }
+        }
+        if save {
+            save_config(&self.cfg);
+        }
+    }
+
     pub fn update(&mut self, ui: &mut egui::Ui) {
         let ctx = ui.ctx().clone();
+        self.sync_window(&ctx);
         self.check_closing(&ctx);
         self.shortcuts(&ctx);
         self.poll_compile(&ctx);
         self.update_busy(&ctx);
         self.update_packages(&ctx);
+        self.poll_update(&ctx);
         if let Some(pdf) = self.pdf.as_mut() {
             pdf.poll(&ctx);
         }
@@ -696,7 +992,11 @@ impl App {
         let dropped = ctx.input(|i| i.raw.dropped_files.first().map(|f| f.path().to_path_buf()));
         let images = self.take_images(&ctx);
         if let Some(path) = dropped.filter(|_| !images) {
-            self.open_path(&path, &ctx);
+            if path.is_file() && path.extension().is_some_and(|e| e.eq_ignore_ascii_case("zip")) {
+                self.dialog = Dialog::ImportZip(ImportZipForm::new(&self.cfg, Some(path)));
+            } else {
+                self.open_path(&path, &ctx);
+            }
         }
 
         if self.recompile && self.project.is_some() && (self.compile_rx.is_none() || self.should_stop()) {
@@ -706,7 +1006,12 @@ impl App {
             ctx.request_repaint_after(Duration::from_millis(80));
         }
         if let Some(project) = self.project.as_mut().filter(|p| p.stale) {
-            project.update_index();
+            let typing = project.buffer.len() >= 32_768 && ui.input(|i| i.events.iter().any(|e| matches!(e, egui::Event::Text(_))));
+            if !typing {
+                project.update_index();
+            } else {
+                ctx.request_repaint_after(Duration::from_millis(140));
+            }
         }
         self.update_spelling(&ctx);
         self.update_formulas(&ctx);
