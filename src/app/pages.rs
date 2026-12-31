@@ -163,17 +163,7 @@ impl PdfState {
             return Vec::new();
         }
         let glyphs = self.text_in(page).to_vec();
-        let in_start = |g: &pdf::TextGlyph| {
-            let cy = (g.top + g.bottom) * 0.5;
-            let cx = (g.left + g.right) * 0.5;
-            page > start.0 || cy > start.2 + 3.0 || (cy >= start.2 - 3.0 && cx >= start.1)
-        };
-        let in_end = |g: &pdf::TextGlyph| {
-            let cy = (g.top + g.bottom) * 0.5;
-            let cx = (g.left + g.right) * 0.5;
-            page < end.0 || cy < end.2 - 3.0 || (cy <= end.2 + 3.0 && cx <= end.1)
-        };
-        glyphs.into_iter().filter(|g| in_start(g) && in_end(g)).collect()
+        glyphs.into_iter().filter(|g| is_selected(g, page, start, end)).collect()
     }
 
     pub fn selected_text(&mut self) -> String {
@@ -184,19 +174,7 @@ impl PdfState {
         let mut out = String::new();
         for page in start.0..=end.0 {
             let glyphs = self.selected_glyphs_on(page);
-            let mut prev: Option<pdf::TextGlyph> = None;
-            for g in glyphs {
-                if let Some(p) = &prev {
-                    let line_h = (g.bottom - g.top).max(8.0);
-                    if (g.top - p.top).abs() > line_h * 0.6 {
-                        out.push('\n');
-                    } else if g.left - p.right > line_h * 0.18 {
-                        out.push(' ');
-                    }
-                }
-                out.push_str(&g.text);
-                prev = Some(g);
-            }
+            out.push_str(&joined_text(&glyphs));
             if page < end.0 && !out.is_empty() && !out.ends_with('\n') {
                 out.push('\n');
             }
@@ -297,9 +275,38 @@ pub fn render_width(info: PageInfo, scale: f32, pixels_per_point: f32) -> u32 {
     px.min(max_for_height.max(160)).div_ceil(16) * 16
 }
 
+/// Whether a character is between the two ends of the selection. A line that an end is on counts
+/// from that end; lines above or below it count as a whole.
+fn is_selected(g: &pdf::TextGlyph, page: usize, start: (usize, f32, f32), end: (usize, f32, f32)) -> bool {
+    let middle = (g.left + g.right) * 0.5;
+    let after_start = page > start.0 || g.top > start.2 || (g.bottom >= start.2 && middle >= start.1);
+    let before_end = page < end.0 || g.bottom < end.2 || (g.top <= end.2 && middle <= end.1);
+    after_start && before_end
+}
+
+/// The characters of one page as text, with the spaces and line breaks that the PDF only shows.
+pub fn joined_text(glyphs: &[pdf::TextGlyph]) -> String {
+    let mut out = String::new();
+    let mut previous: Option<&pdf::TextGlyph> = None;
+    for g in glyphs {
+        if let Some(p) = previous {
+            // The height of a box is the size of its font.
+            let size = g.bottom - g.top;
+            if (g.bottom - p.bottom).abs() > size * 0.6 {
+                out.push('\n');
+            } else if g.left - p.right > size * 0.15 && !out.ends_with(' ') && g.text != " " {
+                out.push(' ');
+            }
+        }
+        out.push_str(&g.text);
+        previous = Some(g);
+    }
+    out
+}
+
 pub fn ordered_sel(sel: PdfSelection) -> ((usize, f32, f32), (usize, f32, f32)) {
     let (a, b) = (sel.anchor, sel.focus);
-    let after = a.0 > b.0 || (a.0 == b.0 && (a.2 > b.2 + 3.0 || ((a.2 - b.2).abs() <= 3.0 && a.1 > b.1)));
+    let after = a.0 > b.0 || (a.0 == b.0 && (a.2 > b.2 + 6.0 || ((a.2 - b.2).abs() <= 6.0 && a.1 > b.1)));
     if after {
         (b, a)
     } else {

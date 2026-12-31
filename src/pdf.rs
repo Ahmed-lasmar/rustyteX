@@ -10,7 +10,7 @@ use std::sync::{Arc, Condvar, Mutex, MutexGuard};
 use std::time::Duration;
 
 use eframe::egui;
-use hayro::hayro_interpret::font::GlyphRun;
+use hayro::hayro_interpret::font::{Glyph, GlyphRun};
 use hayro::hayro_interpret::hayro_cmap::BfString;
 use hayro::hayro_interpret::util::TransformExt;
 use hayro::hayro_interpret::{
@@ -19,7 +19,7 @@ use hayro::hayro_interpret::{
 use hayro::hayro_syntax::object::{Dict, MaybeRef, Object, ObjectIdentifier};
 use hayro::hayro_syntax::page::Page;
 use hayro::hayro_syntax::Pdf;
-use hayro::kurbo::{BezPath, Rect};
+use hayro::kurbo::{BezPath, Point, Rect};
 use hayro::vello_cpu::color::palette::css::WHITE;
 use hayro::vello_cpu::Pixmap;
 use hayro::{render, PixmapSettings, RenderCache, RenderSettings};
@@ -134,14 +134,18 @@ impl<'a> Device<'a> for TextCollector {
             if text.is_empty() {
                 continue;
             }
+            // Glyph space has 1000 units to the size of the font, and the transform includes that size.
+            let advance = match &**pg {
+                Glyph::Outline(glyph) => glyph.advance_width(),
+                Glyph::Type3(glyph) => glyph.advance_width(),
+            };
+            let advance = f64::from(advance.filter(|a| (1.0..5000.0).contains(a)).unwrap_or(500.0));
             let full = props.transform * pg.transform();
-            let [a, b, c, d, tx, ty] = full.as_coeffs();
-            let h = (c * c + d * d).sqrt().max(6.0) as f32;
-            let w = (a * a + b * b).sqrt().max(4.0) as f32 * 0.55;
-            let left = tx as f32;
-            let bottom = ty as f32 + h * 0.22;
-            let top = ty as f32 - h * 0.85;
-            self.glyphs.push(TextGlyph { text, left, top, right: left + w, bottom });
+            let corners = [(0.0, -250.0), (advance, -250.0), (0.0, 750.0), (advance, 750.0)].map(|(x, y)| full * Point::new(x, y));
+            let lowest = |values: [f64; 4]| values.into_iter().fold(f64::INFINITY, f64::min) as f32;
+            let highest = |values: [f64; 4]| values.into_iter().fold(f64::NEG_INFINITY, f64::max) as f32;
+            let (xs, ys) = (corners.map(|p| p.x), corners.map(|p| p.y));
+            self.glyphs.push(TextGlyph { text, left: lowest(xs), top: lowest(ys), right: highest(xs), bottom: highest(ys) });
         }
     }
 }
@@ -153,14 +157,6 @@ fn extract_text(page: &Page<'_>) -> Vec<TextGlyph> {
     let mut state = Context::new(page.initial_transform(true).to_kurbo(), target, &cache, page.xref(), InterpreterSettings::default());
     let mut device = TextCollector { glyphs: Vec::new() };
     interpret_page(page, &mut state, &mut device);
-    // Refine right edges when consecutive glyphs sit on the same baseline.
-    for i in 0..device.glyphs.len().saturating_sub(1) {
-        let next = device.glyphs[i + 1].clone();
-        let cur = &mut device.glyphs[i];
-        if (cur.top - next.top).abs() < 3.0 && next.left > cur.left && next.left - cur.left < (cur.bottom - cur.top) * 1.5 {
-            cur.right = next.left.max(cur.left + 1.0);
-        }
-    }
     device.glyphs
 }
 
@@ -454,6 +450,18 @@ pub mod tests {
             );
         }
         (pdf + "trailer\n<</Root 1 0 R>>\n%%EOF\n").into_bytes()
+    }
+
+    #[test]
+    fn characters_have_the_size_of_the_font() {
+        let glyphs = Document::open(sample(&["Wi ll"], "ABCDEF")).unwrap().page_text(0);
+        let text: String = glyphs.iter().map(|g| g.text.as_str()).collect();
+        assert_eq!(text, "Wi ll");
+        // Helvetica at 24 points: "W" is 944 thousandths wide and "i" 222.
+        let (w, i) = (&glyphs[0], &glyphs[1]);
+        assert!((w.right - w.left - 22.7).abs() < 2.0 && (i.right - i.left - 5.3).abs() < 1.5, "{glyphs:?}");
+        assert!((w.bottom - w.top - 24.0).abs() < 0.5 && (w.left - 20.0).abs() < 0.5, "{glyphs:?}");
+        assert_eq!(crate::app::joined_text(&glyphs), "Wi ll");
     }
 
     #[test]

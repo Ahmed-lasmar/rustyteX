@@ -634,26 +634,25 @@ fn pdf_pages(ui: &mut egui::Ui, pdf: &mut PdfState, p: &Palette) -> PreviewResul
                     }
                 }
             }
-            if response.drag_started() {
+            if response.drag_started() || response.dragged() {
                 if let Some(at) = response.interact_pointer_pos() {
-                    let at = (at - rect.min) / scale;
-                    let pt = (i, at.x, at.y);
-                    let shift = ui.input(|inp| inp.modifiers.shift);
-                    if shift {
-                        if let Some(sel) = &mut pdf.selection {
-                            sel.focus = pt;
-                        } else {
-                            pdf.selection = Some(PdfSelection { anchor: pt, focus: pt });
-                        }
-                    } else {
-                        pdf.selection = Some(PdfSelection { anchor: pt, focus: pt });
+                    // The pointer may be over another page than the one where the drag began.
+                    let focus = point_at(at, origin, content.x, &tops, &pdf.pages, scale);
+                    if response.drag_started() {
+                        // Egui notices a drag only after the pointer has moved a little.
+                        let pressed = ui.input(|inp| inp.pointer.press_origin()).unwrap_or(at);
+                        let pressed = point_at(pressed, origin, content.x, &tops, &pdf.pages, scale);
+                        let kept = pdf.selection.filter(|_| ui.input(|inp| inp.modifiers.shift));
+                        pdf.selection = Some(PdfSelection { anchor: kept.map_or(pressed, |sel| sel.anchor), focus });
+                    } else if let Some(sel) = &mut pdf.selection {
+                        sel.focus = focus;
                     }
-                }
-            } else if response.dragged() {
-                if let Some(at) = response.interact_pointer_pos() {
-                    let at = (at - rect.min) / scale;
-                    if let Some(sel) = &mut pdf.selection {
-                        sel.focus = (i, at.x, at.y);
+                    // Scrolls on while the pointer is above or below the view.
+                    let view = ui.clip_rect();
+                    let beyond = (view.top() - at.y).max(0.0) - (at.y - view.bottom()).max(0.0);
+                    if beyond != 0.0 {
+                        ui.scroll_with_delta(vec2(0.0, beyond.clamp(-30.0, 30.0)));
+                        ui.ctx().request_repaint();
                     }
                 }
             } else if response.drag_stopped() {
@@ -670,7 +669,15 @@ fn pdf_pages(ui: &mut egui::Ui, pdf: &mut PdfState, p: &Palette) -> PreviewResul
                     source = Some((i, at.x, at.y));
                 }
             } else if response.clicked() {
-                pdf.selection = None;
+                let shift = ui.input(|inp| inp.modifiers.shift);
+                match (shift, pdf.selection.as_mut(), response.interact_pointer_pos()) {
+                    // Extends the selection to here.
+                    (true, Some(sel), Some(at)) => {
+                        sel.focus = point_at(at, origin, content.x, &tops, &pdf.pages, scale);
+                        selection_done = Some(*sel);
+                    }
+                    _ => pdf.selection = None,
+                }
             }
             if pdf.selection.is_some() {
                 response.context_menu(|ui| {
@@ -690,6 +697,14 @@ fn pdf_pages(ui: &mut egui::Ui, pdf: &mut PdfState, p: &Palette) -> PreviewResul
     });
     pdf.offset = output.state.clamped_offset();
     output.inner
+}
+
+/// The page at a place on the screen, or the nearest one, and the place on it in PDF points.
+fn point_at(at: egui::Pos2, origin: egui::Pos2, width: f32, tops: &[f32], pages: &[PageInfo], scale: f32) -> (usize, f32, f32) {
+    let page = tops.partition_point(|top| origin.y + top * scale <= at.y).saturating_sub(1).min(pages.len().saturating_sub(1));
+    let corner = origin + vec2((width - pages[page].width * scale) / 2.0, tops[page] * scale);
+    let point = (at - corner) / scale;
+    (page, point.x, point.y)
 }
 
 fn line_at_char(text: &str, char_idx: usize) -> usize {
