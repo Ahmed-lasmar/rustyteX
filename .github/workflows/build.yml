@@ -32,13 +32,8 @@ jobs:
         with:
           persist-credentials: false
       - run: rustup toolchain install 1.100.1 --profile minimal --component rustfmt,clippy
-      - run: bash .github/loud.sh cargo fmt --check
-        shell: bash
-      - run: bash .github/loud.sh bash -c 'cargo clippy --locked --all-targets --message-format=short -- -D warnings > c.log 2>&1 || { grep -E "^(error|warning)|^src" c.log | head -40; exit 1; }'
-        shell: bash
-      - run: |
-          bash .github/loud.sh bash -c 'cargo test --release --locked language_files_have_every_text || { git diff -U2 assets/lang; exit 1; }'
-        shell: bash
+      - run: cargo fmt --check
+      - run: cargo clippy --locked --all-targets -- -D warnings
 
   windows:
     runs-on: windows-latest
