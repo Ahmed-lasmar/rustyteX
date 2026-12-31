@@ -815,7 +815,7 @@ msgstr "Ajouter « {word} » au dictionnaire"
 msgid "Cut"
 msgstr "Couper"
 
-#: src/editor.rs src/report.rs src/share.rs src/view/problems.rs
+#: src/editor.rs src/preview.rs src/report.rs src/share.rs src/view/problems.rs
 msgid "Copy"
 msgstr "Copier"
 

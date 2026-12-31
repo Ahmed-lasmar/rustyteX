@@ -6,6 +6,9 @@ mod compiling;
 mod dialogs;
 mod open_project;
 mod pages;
+#[cfg(test)]
+pub use pages::joined_text;
+pub use pages::{ordered_sel, PdfSelection};
 
 pub use actions::TopAction;
 #[cfg(test)]

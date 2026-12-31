@@ -10,6 +10,12 @@ pub enum Zoom {
     Custom(f32),
 }
 
+#[derive(Clone, Copy, PartialEq)]
+pub struct PdfSelection {
+    pub anchor: (usize, f32, f32),
+    pub focus: (usize, f32, f32),
+}
+
 /// Page pictures that are not near the visible area are kept up to this many bytes.
 pub const PICTURE_MEMORY: usize = 64 << 20;
 
@@ -18,8 +24,17 @@ pub struct PdfState {
     pub pages: Vec<PageInfo>,
     /// See `Document`.
     pub looks: Vec<u64>,
+    /// Open PDF for lazy text extraction.
+    pub document: Option<Document>,
+    /// Cached glyph positions per page.
+    pub page_text: HashMap<usize, Vec<pdf::TextGlyph>>,
     /// Missing in tests without a real PDF.
     pub painter: Option<pdf::Painter>,
+    /// Active drag selection in the PDF.
+    pub selection: Option<PdfSelection>,
+    /// Persistent highlight of the current editor selection.
+    pub editor_highlight: Option<(usize, synctex::Area)>,
+    pub last_editor_sel: Option<(String, usize, usize)>,
     /// Page at the reading position, shown in the toolbar.
     pub page: usize,
     pub zoom: Zoom,
@@ -61,6 +76,7 @@ impl PdfState {
         let mut state = Self::with_pages(Vec::new(), std::mem::take(&mut document.pages));
         state.bytes = document.bytes.clone();
         state.looks = std::mem::take(&mut document.looks);
+        state.document = Some(document.clone());
         if let Some(old) = old {
             state.keep_view_of(old);
         }
@@ -74,7 +90,12 @@ impl PdfState {
             bytes: Arc::new(bytes),
             pages,
             looks: Vec::new(),
+            document: None,
+            page_text: HashMap::new(),
             painter: None,
+            selection: None,
+            editor_highlight: None,
+            last_editor_sel: None,
             page: 0,
             zoom: Zoom::Fit,
             last_scale: 1.0,
@@ -122,6 +143,43 @@ impl PdfState {
         self.seen = old.seen.iter().copied().filter(exists).collect();
         self.shown = old.shown.clone();
         self.scaled = old.scaled;
+        self.selection = old.selection;
+    }
+
+    pub fn text_in(&mut self, page: usize) -> &[pdf::TextGlyph] {
+        if !self.page_text.contains_key(&page) {
+            let glyphs = self.document.as_ref().map(|d| d.page_text(page)).unwrap_or_default();
+            self.page_text.insert(page, glyphs);
+        }
+        self.page_text.get(&page).map(Vec::as_slice).unwrap_or(&[])
+    }
+
+    pub fn selected_glyphs_on(&mut self, page: usize) -> Vec<pdf::TextGlyph> {
+        let Some(sel) = self.selection else {
+            return Vec::new();
+        };
+        let (start, end) = ordered_sel(sel);
+        if page < start.0 || page > end.0 {
+            return Vec::new();
+        }
+        let glyphs = self.text_in(page).to_vec();
+        glyphs.into_iter().filter(|g| is_selected(g, page, start, end)).collect()
+    }
+
+    pub fn selected_text(&mut self) -> String {
+        let Some(sel) = self.selection else {
+            return String::new();
+        };
+        let (start, end) = ordered_sel(sel);
+        let mut out = String::new();
+        for page in start.0..=end.0 {
+            let glyphs = self.selected_glyphs_on(page);
+            out.push_str(&joined_text(&glyphs));
+            if page < end.0 && !out.is_empty() && !out.ends_with('\n') {
+                out.push('\n');
+            }
+        }
+        out
     }
 
     pub fn is_current(&self, (page, px): RenderKey) -> bool {
@@ -215,6 +273,45 @@ pub fn render_width(info: PageInfo, scale: f32, pixels_per_point: f32) -> u32 {
     let px = ((info.width * scale * pixels_per_point).round() as u32).clamp(160, 2600);
     let max_for_height = (2900.0 * info.width / info.height) as u32;
     px.min(max_for_height.max(160)).div_ceil(16) * 16
+}
+
+/// Whether a character is between the two ends of the selection. A line that an end is on counts
+/// from that end; lines above or below it count as a whole.
+fn is_selected(g: &pdf::TextGlyph, page: usize, start: (usize, f32, f32), end: (usize, f32, f32)) -> bool {
+    let middle = (g.left + g.right) * 0.5;
+    let after_start = page > start.0 || g.top > start.2 || (g.bottom >= start.2 && middle >= start.1);
+    let before_end = page < end.0 || g.bottom < end.2 || (g.top <= end.2 && middle <= end.1);
+    after_start && before_end
+}
+
+/// The characters of one page as text, with the spaces and line breaks that the PDF only shows.
+pub fn joined_text(glyphs: &[pdf::TextGlyph]) -> String {
+    let mut out = String::new();
+    let mut previous: Option<&pdf::TextGlyph> = None;
+    for g in glyphs {
+        if let Some(p) = previous {
+            // The height of a box is the size of its font.
+            let size = g.bottom - g.top;
+            if (g.bottom - p.bottom).abs() > size * 0.6 {
+                out.push('\n');
+            } else if g.left - p.right > size * 0.15 && !out.ends_with(' ') && g.text != " " {
+                out.push(' ');
+            }
+        }
+        out.push_str(&g.text);
+        previous = Some(g);
+    }
+    out
+}
+
+pub fn ordered_sel(sel: PdfSelection) -> ((usize, f32, f32), (usize, f32, f32)) {
+    let (a, b) = (sel.anchor, sel.focus);
+    let after = a.0 > b.0 || (a.0 == b.0 && (a.2 > b.2 + 6.0 || ((a.2 - b.2).abs() <= 6.0 && a.1 > b.1)));
+    if after {
+        (b, a)
+    } else {
+        (a, b)
+    }
 }
 
 #[cfg(test)]

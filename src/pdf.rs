@@ -10,15 +10,30 @@ use std::sync::{Arc, Condvar, Mutex, MutexGuard};
 use std::time::Duration;
 
 use eframe::egui;
-use hayro::hayro_interpret::InterpreterSettings;
+use hayro::hayro_interpret::font::{Glyph, GlyphRun};
+use hayro::hayro_interpret::hayro_cmap::BfString;
+use hayro::hayro_interpret::util::TransformExt;
+use hayro::hayro_interpret::{
+    interpret_page, ClipPath, Context, Device, DrawMode, DrawProps, ImageDrawProps, InterpreterCache, InterpreterSettings, SoftMask,
+};
 use hayro::hayro_syntax::object::{Dict, MaybeRef, Object, ObjectIdentifier};
 use hayro::hayro_syntax::page::Page;
 use hayro::hayro_syntax::Pdf;
+use hayro::kurbo::{BezPath, Point, Rect};
 use hayro::vello_cpu::color::palette::css::WHITE;
 use hayro::vello_cpu::Pixmap;
 use hayro::{render, PixmapSettings, RenderCache, RenderSettings};
 
 use crate::store::guarded;
+
+#[derive(Clone, Debug)]
+pub struct TextGlyph {
+    pub text: String,
+    pub left: f32,
+    pub top: f32,
+    pub right: f32,
+    pub bottom: f32,
+}
 
 #[derive(Clone, Copy)]
 pub struct PageInfo {
@@ -82,6 +97,67 @@ impl Document {
         out.pdfs.extend(new.pdfs);
         out
     }
+
+    /// Extracts positioned Unicode glyphs on `page` in PDF points (origin at top-left).
+    pub fn page_text(&self, page: usize) -> Vec<TextGlyph> {
+        let Some(&(file, index)) = self.places.get(page) else {
+            return Vec::new();
+        };
+        let Some(page) = self.pdfs[file].pages().get(index) else {
+            return Vec::new();
+        };
+        catch_unwind(AssertUnwindSafe(|| extract_text(page))).unwrap_or_default()
+    }
+}
+
+struct TextCollector {
+    glyphs: Vec<TextGlyph>,
+}
+
+impl<'a> Device<'a> for TextCollector {
+    fn draw_path(&mut self, _: &BezPath, _: DrawProps<'a>, _: &DrawMode) {}
+    fn push_clip_path(&mut self, _: &ClipPath) {}
+    fn push_transparency_group(&mut self, _: f32, _: Option<SoftMask<'a>>, _: hayro::hayro_interpret::BlendMode, _: bool, _: bool) {}
+    fn pop_clip(&mut self) {}
+    fn pop_transparency_group(&mut self) {}
+    fn draw_image(&mut self, _: hayro::hayro_interpret::Image<'a, '_>, _: ImageDrawProps<'_>) {}
+
+    fn draw_glyph_run(&mut self, run: &GlyphRun<'_, '_>, props: DrawProps<'_>, _: &DrawMode) {
+        for pg in run.glyphs() {
+            let Some(unicode) = pg.as_unicode() else {
+                continue;
+            };
+            let text = match unicode {
+                BfString::Char(c) => c.to_string(),
+                BfString::String(s) => s,
+            };
+            if text.is_empty() {
+                continue;
+            }
+            // Glyph space has 1000 units to the size of the font, and the transform includes that size.
+            let advance = match &**pg {
+                Glyph::Outline(glyph) => glyph.advance_width(),
+                Glyph::Type3(glyph) => glyph.advance_width(),
+            };
+            let advance = f64::from(advance.filter(|a| (1.0..5000.0).contains(a)).unwrap_or(500.0));
+            let full = props.transform * pg.transform();
+            let corners = [(0.0, -250.0), (advance, -250.0), (0.0, 750.0), (advance, 750.0)].map(|(x, y)| full * Point::new(x, y));
+            let lowest = |values: [f64; 4]| values.into_iter().fold(f64::INFINITY, f64::min) as f32;
+            let highest = |values: [f64; 4]| values.into_iter().fold(f64::NEG_INFINITY, f64::max) as f32;
+            let (xs, ys) = (corners.map(|p| p.x), corners.map(|p| p.y));
+            self.glyphs.push(TextGlyph { text, left: lowest(xs), top: lowest(ys), right: highest(xs), bottom: highest(ys) });
+        }
+    }
+}
+
+fn extract_text(page: &Page<'_>) -> Vec<TextGlyph> {
+    let (w, h) = page.render_dimensions();
+    let target = Rect::new(0.0, 0.0, w as f64, h as f64);
+    let cache = InterpreterCache::new();
+    let mut state = Context::new(page.initial_transform(true).to_kurbo(), target, &cache, page.xref(), InterpreterSettings::default());
+    let mut device = TextCollector { glyphs: Vec::new() };
+    interpret_page(page, &mut state, &mut device);
+    device.glyphs
 }
 
 /// Sums up everything that is drawn on a page: its text and lines, pictures and fonts.
@@ -374,6 +450,18 @@ pub mod tests {
             );
         }
         (pdf + "trailer\n<</Root 1 0 R>>\n%%EOF\n").into_bytes()
+    }
+
+    #[test]
+    fn characters_have_the_size_of_the_font() {
+        let glyphs = Document::open(sample(&["Wi ll"], "ABCDEF")).unwrap().page_text(0);
+        let text: String = glyphs.iter().map(|g| g.text.as_str()).collect();
+        assert_eq!(text, "Wi ll");
+        // Helvetica at 24 points: "W" is 944 thousandths wide and "i" 222.
+        let (w, i) = (&glyphs[0], &glyphs[1]);
+        assert!((w.right - w.left - 22.7).abs() < 2.0 && (i.right - i.left - 5.3).abs() < 1.5, "{glyphs:?}");
+        assert!((w.bottom - w.top - 24.0).abs() < 0.5 && (w.left - 20.0).abs() < 0.5, "{glyphs:?}");
+        assert_eq!(crate::app::joined_text(&glyphs), "Wi ll");
     }
 
     #[test]
