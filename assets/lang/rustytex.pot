@@ -264,7 +264,7 @@ msgstr ""
 msgid "Download"
 msgstr ""
 
-#: src/app/dialogs.rs src/commands.rs src/view.rs
+#: src/app/dialogs.rs src/commands.rs src/macos_menu.rs src/view.rs
 msgid "Check for updates"
 msgstr ""
 
@@ -500,15 +500,15 @@ msgstr ""
 msgid "Recompile"
 msgstr ""
 
-#: src/commands.rs src/editor.rs src/view.rs
+#: src/commands.rs src/editor.rs src/macos_menu.rs src/view.rs
 msgid "Find"
 msgstr ""
 
-#: src/commands.rs src/view.rs
+#: src/commands.rs src/macos_menu.rs src/view.rs
 msgid "Find and replace"
 msgstr ""
 
-#: src/commands.rs src/view.rs
+#: src/commands.rs src/macos_menu.rs src/view.rs
 msgid "Find in project"
 msgstr ""
 
@@ -516,7 +516,7 @@ msgstr ""
 msgid "Show cursor position in PDF"
 msgstr ""
 
-#: src/commands.rs src/view.rs
+#: src/commands.rs src/macos_menu.rs src/view.rs
 msgid "Present PDF"
 msgstr ""
 
@@ -524,31 +524,31 @@ msgstr ""
 msgid "Leave focus mode"
 msgstr ""
 
-#: src/commands.rs src/view.rs
+#: src/commands.rs src/macos_menu.rs src/view.rs
 msgid "Focus mode"
 msgstr ""
 
-#: src/commands.rs src/view.rs
+#: src/commands.rs src/macos_menu.rs src/view.rs
 msgid "Hide files"
 msgstr ""
 
-#: src/commands.rs src/view.rs
+#: src/commands.rs src/macos_menu.rs src/view.rs
 msgid "Show files"
 msgstr ""
 
-#: src/commands.rs src/view.rs
+#: src/commands.rs src/macos_menu.rs src/view.rs
 msgid "Hide outline"
 msgstr ""
 
-#: src/commands.rs src/view.rs
+#: src/commands.rs src/macos_menu.rs src/view.rs
 msgid "Show outline"
 msgstr ""
 
-#: src/commands.rs src/view.rs
+#: src/commands.rs src/macos_menu.rs src/view.rs
 msgid "Hide preview"
 msgstr ""
 
-#: src/commands.rs src/view.rs
+#: src/commands.rs src/macos_menu.rs src/view.rs
 msgid "Show preview"
 msgstr ""
 
@@ -560,11 +560,11 @@ msgstr ""
 msgid "Show page thumbnails"
 msgstr ""
 
-#: src/commands.rs src/view.rs
+#: src/commands.rs src/macos_menu.rs src/view.rs
 msgid "Hide log"
 msgstr ""
 
-#: src/commands.rs src/view.rs
+#: src/commands.rs src/macos_menu.rs src/view.rs
 msgid "Show log"
 msgstr ""
 
@@ -600,11 +600,11 @@ msgstr ""
 msgid "Sync with Git"
 msgstr ""
 
-#: src/commands.rs src/view.rs src/view/files.rs src/view/welcome.rs
+#: src/commands.rs src/macos_menu.rs src/view.rs src/view/files.rs src/view/welcome.rs
 msgid "Open project folder"
 msgstr ""
 
-#: src/commands.rs src/tools.rs src/view.rs
+#: src/commands.rs src/macos_menu.rs src/tools.rs src/view.rs
 msgid "Save"
 msgstr ""
 
@@ -612,7 +612,7 @@ msgstr ""
 msgid "Close tab"
 msgstr ""
 
-#: src/commands.rs src/view.rs
+#: src/commands.rs src/macos_menu.rs src/view.rs
 msgid "Close project"
 msgstr ""
 
@@ -624,11 +624,11 @@ msgstr ""
 msgid "Turn live preview on"
 msgstr ""
 
-#: src/commands.rs src/theme.rs src/view.rs
+#: src/commands.rs src/macos_menu.rs src/theme.rs src/view.rs
 msgid "Use light theme"
 msgstr ""
 
-#: src/commands.rs src/theme.rs src/view.rs
+#: src/commands.rs src/macos_menu.rs src/theme.rs src/view.rs
 msgid "Use dark theme"
 msgstr ""
 
@@ -640,11 +640,11 @@ msgstr ""
 msgid "Spelling: {language}"
 msgstr ""
 
-#: src/commands.rs src/view.rs
+#: src/commands.rs src/macos_menu.rs src/view.rs
 msgid "Larger editor text"
 msgstr ""
 
-#: src/commands.rs src/view.rs
+#: src/commands.rs src/macos_menu.rs src/view.rs
 msgid "Smaller editor text"
 msgstr ""
 
@@ -660,7 +660,7 @@ msgstr ""
 msgid "Report a problem"
 msgstr ""
 
-#: src/commands.rs src/view.rs
+#: src/commands.rs src/macos_menu.rs src/view.rs
 msgid "About rustyteX"
 msgstr ""
 
@@ -822,7 +822,7 @@ msgstr ""
 msgid "Paste"
 msgstr ""
 
-#: src/editor.rs src/view.rs
+#: src/editor.rs src/macos_menu.rs src/view.rs
 msgid "Show in PDF"
 msgstr ""
 
@@ -1636,6 +1636,102 @@ msgstr ""
 
 #: src/latex.rs
 msgid "your command"
+msgstr ""
+
+#: src/macos_menu.rs src/view.rs
+msgid "Quit"
+msgstr ""
+
+#: src/macos_menu.rs src/view.rs
+msgid "New project…"
+msgstr ""
+
+#: src/macos_menu.rs src/view.rs
+msgid "New file…"
+msgstr ""
+
+#: src/macos_menu.rs src/view.rs
+msgid "Open folder…"
+msgstr ""
+
+#: src/macos_menu.rs src/view.rs
+msgid "Open recent"
+msgstr ""
+
+#: src/macos_menu.rs src/view.rs
+msgid "Import ZIP…"
+msgstr ""
+
+#: src/macos_menu.rs src/view.rs
+msgid "Clone Git repository…"
+msgstr ""
+
+#: src/macos_menu.rs src/view.rs
+msgid "Export PDF…"
+msgstr ""
+
+#: src/macos_menu.rs src/view.rs
+msgid "Work together…"
+msgstr ""
+
+#: src/macos_menu.rs src/view.rs
+msgid "Sync with GitHub…"
+msgstr ""
+
+#: src/macos_menu.rs src/view.rs
+msgid "Sync with GitLab…"
+msgstr ""
+
+#: src/macos_menu.rs src/view.rs
+msgid "Sync with Overleaf…"
+msgstr ""
+
+#: src/macos_menu.rs src/view.rs
+msgid "Sync with Git…"
+msgstr ""
+
+#: src/macos_menu.rs src/view.rs
+msgid "Export project as ZIP…"
+msgstr ""
+
+#: src/macos_menu.rs src/view.rs
+msgid "File"
+msgstr ""
+
+#: src/macos_menu.rs src/view.rs
+msgid "Edit"
+msgstr ""
+
+#: src/macos_menu.rs src/view.rs
+msgid "Insert"
+msgstr ""
+
+#: src/macos_menu.rs src/view.rs
+msgid "Command palette…"
+msgstr ""
+
+#: src/macos_menu.rs src/view.rs
+msgid "Live preview"
+msgstr ""
+
+#: src/macos_menu.rs src/view.rs
+msgid "Language"
+msgstr ""
+
+#: src/macos_menu.rs src/view.rs
+msgid "Spelling"
+msgstr ""
+
+#: src/macos_menu.rs src/view.rs
+msgid "View"
+msgstr ""
+
+#: src/macos_menu.rs src/view.rs
+msgid "Report a problem…"
+msgstr ""
+
+#: src/macos_menu.rs src/view.rs
+msgid "Help"
 msgstr ""
 
 #: src/main.rs
@@ -3013,103 +3109,7 @@ msgid "Remove from recent"
 msgstr ""
 
 #: src/view.rs
-msgid "File"
-msgstr ""
-
-#: src/view.rs
-msgid "New project…"
-msgstr ""
-
-#: src/view.rs
-msgid "New file…"
-msgstr ""
-
-#: src/view.rs
-msgid "Open folder…"
-msgstr ""
-
-#: src/view.rs
-msgid "Open recent"
-msgstr ""
-
-#: src/view.rs
-msgid "Import ZIP…"
-msgstr ""
-
-#: src/view.rs
-msgid "Clone Git repository…"
-msgstr ""
-
-#: src/view.rs
-msgid "Export PDF…"
-msgstr ""
-
-#: src/view.rs
-msgid "Work together…"
-msgstr ""
-
-#: src/view.rs
-msgid "Sync with GitHub…"
-msgstr ""
-
-#: src/view.rs
-msgid "Sync with GitLab…"
-msgstr ""
-
-#: src/view.rs
-msgid "Sync with Overleaf…"
-msgstr ""
-
-#: src/view.rs
-msgid "Sync with Git…"
-msgstr ""
-
-#: src/view.rs
-msgid "Export project as ZIP…"
-msgstr ""
-
-#: src/view.rs
-msgid "Quit"
-msgstr ""
-
-#: src/view.rs
-msgid "Edit"
-msgstr ""
-
-#: src/view.rs
-msgid "Insert"
-msgstr ""
-
-#: src/view.rs
-msgid "View"
-msgstr ""
-
-#: src/view.rs
-msgid "Command palette…"
-msgstr ""
-
-#: src/view.rs
-msgid "Live preview"
-msgstr ""
-
-#: src/view.rs
 msgid "Compile by itself after typing"
-msgstr ""
-
-#: src/view.rs
-msgid "Language"
-msgstr ""
-
-#: src/view.rs
-msgid "Spelling"
-msgstr ""
-
-#: src/view.rs
-msgid "Help"
-msgstr ""
-
-#: src/view.rs
-msgid "Report a problem…"
 msgstr ""
 
 #: src/view.rs

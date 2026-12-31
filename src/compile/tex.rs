@@ -53,11 +53,13 @@ pub fn find_texbin() -> Option<PathBuf> {
     if let Ok(dir) = std::env::var("TEXBIN") {
         candidates.push(PathBuf::from(dir));
     }
-    const REL: [&str; 4] = [
+    const REL: [&str; 6] = [
         "resources/TeX/bin/windows",
         "resources/TeX/bin/x86_64-linux",
+        "resources/TeX/bin/universal-darwin",
         "resources/TinyTeX/bin/windows",
         "resources/TinyTeX/bin/x86_64-linux",
+        "resources/TinyTeX/bin/universal-darwin",
     ];
     if let Some(exe) = exe_dir() {
         for r in REL {
@@ -67,6 +69,8 @@ pub fn find_texbin() -> Option<PathBuf> {
     for (var, sub) in [
         ("HOME", ".TinyTeX/bin/x86_64-linux"),
         ("HOME", ".TinyTeX/bin/aarch64-linux"),
+        ("HOME", ".TinyTeX/bin/universal-darwin"),
+        ("HOME", "bin"),
         ("APPDATA", "TinyTeX/bin/windows"),
         ("LOCALAPPDATA", "TinyTeX/bin/windows"),
     ] {
@@ -85,6 +89,13 @@ pub fn find_texbin() -> Option<PathBuf> {
             }
         }
         candidates.extend(texlive_bins(Path::new("C:/texlive"), "windows"));
+    } else if cfg!(target_os = "macos") {
+        for dir in ["/Library/TeX/texbin", "/opt/homebrew/bin", "/usr/local/bin", "/run/current-system/sw/bin", "/usr/bin"] {
+            candidates.push(PathBuf::from(dir));
+        }
+        for platform in ["universal-darwin", "x86_64-darwin", "arm64-darwin"] {
+            candidates.extend(texlive_bins(Path::new("/usr/local/texlive"), platform));
+        }
     } else {
         candidates.push(PathBuf::from("/usr/bin"));
         let platform = format!("{}-linux", std::env::consts::ARCH);
@@ -120,6 +131,14 @@ pub fn tex_path(texbin: &Path) -> std::ffi::OsString {
 pub fn personal_tree() -> Option<PathBuf> {
     let base = if cfg!(windows) {
         PathBuf::from(std::env::var_os("LOCALAPPDATA")?)
+    } else if cfg!(target_os = "macos") {
+        let home = PathBuf::from(std::env::var_os("HOME")?);
+        let xdg = home.join(".local/share");
+        if xdg.join("rustyteX").is_dir() {
+            xdg
+        } else {
+            home.join("Library/Application Support")
+        }
     } else {
         std::env::var_os("XDG_DATA_HOME")
             .map(PathBuf::from)
@@ -137,6 +156,9 @@ pub fn personal_fonts() -> Option<PathBuf> {
 /// come with TeX, and the one of TinyTeX for Windows has the folders of the computer on which TinyTeX
 /// was made. This writes a list that is right.
 fn font_list(texbin: &Path) -> Option<PathBuf> {
+    if cfg!(target_os = "macos") {
+        return None;
+    }
     let own = texbin.parent()?.parent()?;
     let usual = if cfg!(windows) { own.join("texmf-var/fonts/conf/fonts.conf") } else { PathBuf::from("/etc/fonts/fonts.conf") };
     if cfg!(windows) && !usual.is_file() {

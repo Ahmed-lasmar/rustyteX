@@ -21,6 +21,8 @@ mod highlight;
 mod images;
 mod kept;
 mod latex;
+#[cfg(target_os = "macos")]
+mod macos_menu;
 mod math;
 mod packages;
 mod pdf;
@@ -129,6 +131,10 @@ fn main() {
         .with_clamp_size_to_monitor_size(true);
     if cfg.maximized {
         viewport = viewport.with_maximized(true);
+    }
+    #[cfg(target_os = "macos")]
+    {
+        viewport = viewport.with_titlebar_shown(false).with_fullsize_content_view(true).with_title_shown(false);
     }
     let options = eframe::NativeOptions { viewport, centered: !cfg.maximized, ..Default::default() };
     let started = std::sync::atomic::AtomicBool::new(false);
