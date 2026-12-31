@@ -264,7 +264,7 @@ msgstr ""
 msgid "Download"
 msgstr ""
 
-#: src/app/dialogs.rs src/commands.rs src/view.rs
+#: src/app/dialogs.rs src/commands.rs src/macos_menu.rs src/view.rs
 msgid "Check for updates"
 msgstr ""
 
@@ -600,7 +600,7 @@ msgstr ""
 msgid "Sync with Git"
 msgstr ""
 
-#: src/commands.rs src/view.rs src/view/files.rs src/view/welcome.rs
+#: src/commands.rs src/macos_menu.rs src/view.rs src/view/files.rs src/view/welcome.rs
 msgid "Open project folder"
 msgstr ""
 
@@ -1676,6 +1676,18 @@ msgstr ""
 
 #: src/macos_menu.rs src/view.rs
 msgid "Sync with GitHub…"
+msgstr ""
+
+#: src/macos_menu.rs src/view.rs
+msgid "Sync with GitLab…"
+msgstr ""
+
+#: src/macos_menu.rs src/view.rs
+msgid "Sync with Overleaf…"
+msgstr ""
+
+#: src/macos_menu.rs src/view.rs
+msgid "Sync with Git…"
 msgstr ""
 
 #: src/macos_menu.rs src/view.rs
@@ -3094,18 +3106,6 @@ msgstr ""
 
 #: src/view/welcome.rs
 msgid "Remove from recent"
-msgstr ""
-
-#: src/view.rs
-msgid "Sync with GitLab…"
-msgstr ""
-
-#: src/view.rs
-msgid "Sync with Overleaf…"
-msgstr ""
-
-#: src/view.rs
-msgid "Sync with Git…"
 msgstr ""
 
 #: src/view.rs

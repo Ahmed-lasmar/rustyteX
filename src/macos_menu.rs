@@ -10,6 +10,7 @@ use objc2::{define_class, msg_send, sel, MainThreadMarker, MainThreadOnly};
 use objc2_app_kit::{NSApplication, NSEventModifierFlags, NSMenu, NSMenuItem};
 use objc2_foundation::{NSObject, NSObjectProtocol, NSString};
 
+use crate::git;
 use crate::lang;
 use crate::spell::Language;
 use crate::tools;
@@ -48,6 +49,7 @@ pub struct MenuState {
     pub language: String,
     pub spelling: Language,
     pub recent: Vec<PathBuf>,
+    pub git_host: git::Host,
 }
 
 static ACTIONS: Mutex<Vec<MenuEvent>> = Mutex::new(Vec::new());
@@ -166,10 +168,25 @@ pub fn sync(ctx: &egui::Context, state: &MenuState) {
     file_menu.addItem(&action_item(mtm, &target, &mut actions, t!("Import ZIP…"), "", MenuEvent::Action(TopAction::ImportZip), true));
     file_menu.addItem(&action_item(mtm, &target, &mut actions, t!("Clone Git repository…"), "", MenuEvent::Action(TopAction::Clone), true));
     file_menu.addItem(&NSMenuItem::separatorItem(mtm));
+    file_menu.addItem(&action_item(
+        mtm,
+        &target,
+        &mut actions,
+        t!("Open project folder"),
+        "",
+        MenuEvent::Action(TopAction::OpenProjectFolder),
+        open,
+    ));
     file_menu.addItem(&action_item(mtm, &target, &mut actions, t!("Save"), "Ctrl+S", MenuEvent::Action(TopAction::Save), open));
     file_menu.addItem(&action_item(mtm, &target, &mut actions, t!("Export PDF…"), "Ctrl+E", MenuEvent::Action(TopAction::ExportPdf), open));
     file_menu.addItem(&action_item(mtm, &target, &mut actions, t!("Work together…"), "", MenuEvent::Action(TopAction::Share), open));
-    file_menu.addItem(&action_item(mtm, &target, &mut actions, t!("Sync with GitHub…"), "", MenuEvent::Action(TopAction::Git), open));
+    let sync_label = match state.git_host {
+        git::Host::GitHub => t!("Sync with GitHub…"),
+        git::Host::GitLab => t!("Sync with GitLab…"),
+        git::Host::Overleaf => t!("Sync with Overleaf…"),
+        git::Host::Generic => t!("Sync with Git…"),
+    };
+    file_menu.addItem(&action_item(mtm, &target, &mut actions, sync_label, "", MenuEvent::Action(TopAction::Git), open));
     file_menu.addItem(&action_item(
         mtm,
         &target,
@@ -318,6 +335,7 @@ pub fn sync(ctx: &egui::Context, state: &MenuState) {
 
     // Help menu
     let help_menu = NSMenu::new(mtm);
+    help_menu.addItem(&action_item(mtm, &target, &mut actions, t!("Check for updates"), "", MenuEvent::Action(TopAction::CheckUpdates), true));
     help_menu.addItem(&action_item(mtm, &target, &mut actions, t!("Report a problem…"), "", MenuEvent::Action(TopAction::Report), true));
     help_menu.addItem(&action_item(mtm, &target, &mut actions, t!("About rustyteX"), "", MenuEvent::Action(TopAction::About), true));
     add_submenu(mtm, &main_menu, t!("Help"), &help_menu);

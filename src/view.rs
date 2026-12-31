@@ -346,6 +346,7 @@ impl App {
                 language: lang::code().to_owned(),
                 spelling: self.cfg.spelling,
                 recent: self.cfg.recent.clone(),
+                git_host: self.git_host(),
             };
             crate::macos_menu::sync(ctx, &state);
             for event in crate::macos_menu::take_events() {
