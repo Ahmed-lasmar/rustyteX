@@ -14,6 +14,8 @@ env:
   # The TeX that ships with the app, and what is added to it.
   TINYTEX_VERSION: v2026.12.04
   TEX_PACKAGES: collection-latexrecommended collection-fontsrecommended tocloft todonotes glossaries tabularray
+  TEXLIVE_GPG_FPR: C78B82D8C79512F79CC0D7C80D5E5D9106BAB6BC
+  TEXLIVE_MIRRORS: https://ftp.fau.de/ctan/systems/texlive/tlnet https://mirrors.mit.edu/CTAN/systems/texlive/tlnet
 
 # Actions are fixed to a commit, because a tag can be moved to other code.
 jobs:
@@ -60,9 +62,34 @@ jobs:
         shell: pwsh
         run: |
           $env:PATH = "$PWD/dist-tex/TinyTeX/bin/windows;$env:PATH"
-          tlmgr update --self
-          tlmgr install ($env:TEX_PACKAGES -split ' ')
-          if ($LASTEXITCODE -ne 0) { throw 'tlmgr failed' }
+          $env:TEXLIVE_DOWNLOADER = 'curl'
+          curl.exe -sSfL --proto '=https' --proto-redir '=https' --retry 3 -o texlive.asc https://www.tug.org/texlive/files/texlive.asc
+          if ($LASTEXITCODE -ne 0) { throw 'Failed to fetch texlive.asc' }
+          $gpgHome = '.tl-gpg-check'
+          Remove-Item -Recurse -Force $gpgHome -ErrorAction SilentlyContinue
+          New-Item -ItemType Directory $gpgHome | Out-Null
+          try {
+            gpg --homedir $gpgHome --batch --quiet --import texlive.asc
+            if ($LASTEXITCODE -ne 0) { throw 'gpg import failed' }
+            $keys = gpg --homedir $gpgHome --list-keys --with-fingerprint --with-colons
+            if ($LASTEXITCODE -ne 0) { throw 'gpg list-keys failed' }
+          } finally {
+            Remove-Item -Recurse -Force $gpgHome -ErrorAction SilentlyContinue
+          }
+          $pubs = @($keys | Where-Object { $_ -like 'pub:*' })
+          $fpr = ($keys | Where-Object { $_ -like 'fpr:*' } | Select-Object -First 1) -replace '^fpr:+([^:]+):.*$', '$1'
+          if ($pubs.Count -ne 1 -or $fpr -ne $env:TEXLIVE_GPG_FPR) { throw "Unexpected TeX Live GPG key: $fpr" }
+          tlmgr key add texlive.asc
+          if ($LASTEXITCODE -ne 0) { throw 'tlmgr key add failed' }
+          Remove-Item texlive.asc
+          $ok = $false
+          foreach ($repo in ($env:TEXLIVE_MIRRORS -split ' ')) {
+            tlmgr --repository $repo '--verify-repo=all' update --self
+            if ($LASTEXITCODE -ne 0) { continue }
+            tlmgr --repository $repo '--verify-repo=all' install ($env:TEX_PACKAGES -split ' ')
+            if ($LASTEXITCODE -eq 0) { $ok = $true; break }
+          }
+          if (-not $ok) { throw 'tlmgr failed' }
           Remove-Item -Recurse -Force dist-tex/TinyTeX/tlpkg/backups -ErrorAction SilentlyContinue
       # Otherwise TeX does not find its files if the name of the user has an accent, because it is
       # installed in the user's folder. Windows reads these files next to a program.
@@ -210,7 +237,7 @@ jobs:
     steps:
       - run: |
           apt-get update
-          apt-get install -y --no-install-recommends ca-certificates curl desktop-file-utils gcc git libc6-dev libfontconfig1 perl xz-utils
+          apt-get install -y --no-install-recommends ca-certificates curl desktop-file-utils gcc git gnupg libc6-dev libfontconfig1 perl xz-utils
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
@@ -230,9 +257,25 @@ jobs:
           tar -xJf tinytex.tar.xz -C dist-tex/TinyTeX --strip-components=1
           rm tinytex.tar.xz
           PATH="$PWD/dist-tex/TinyTeX/bin/x86_64-linux:$PATH"
-          tlmgr update --self
-          # Users can add packages to a TeX that belongs to the system, but not a program like Biber.
-          tlmgr install $TEX_PACKAGES biber
+          export TEXLIVE_DOWNLOADER=curl
+          curl -sSfL --proto '=https' --proto-redir '=https' --retry 3 -o texlive.asc https://www.tug.org/texlive/files/texlive.asc
+          gpg_home=$(mktemp -d)
+          chmod 700 "$gpg_home"
+          gpg --homedir "$gpg_home" --batch --quiet --import texlive.asc
+          gpg --homedir "$gpg_home" --list-keys --with-fingerprint --with-colons | awk -F: -v want="$TEXLIVE_GPG_FPR" '$1 == "pub" { pubs++ } $1 == "fpr" && pubs == 1 && fpr == "" { fpr = $10 } END { exit !(pubs == 1 && fpr == want) }'
+          rm -rf "$gpg_home"
+          tlmgr key add texlive.asc
+          rm texlive.asc
+          chmod -R u+w,go-w,a+rX dist-tex/TinyTeX/tlpkg/gpg
+          ok=0
+          for repo in $TEXLIVE_MIRRORS; do
+            # Users can add packages to a TeX that belongs to the system, but not a program like Biber.
+            if tlmgr --repository "$repo" --verify-repo=all update --self && tlmgr --repository "$repo" --verify-repo=all install $TEX_PACKAGES biber; then
+              ok=1
+              break
+            fi
+          done
+          [ "$ok" = 1 ]
           if [ -d dist-tex/TinyTeX/tlpkg/backups ]; then rm -r dist-tex/TinyTeX/tlpkg/backups; fi
       - run: desktop-file-validate packaging/rustytex.desktop
       - run: TEXBIN="$PWD/dist-tex/TinyTeX/bin/x86_64-linux" bash .github/test.sh
@@ -312,7 +355,7 @@ jobs:
             bash tests/loud.sh pacman -U --noconfirm dist/rustytex-*.pkg.tar.zst
           elif [ -e /usr/bin/zypper ]; then
             # No package for this one: the archive, and what every desktop already has.
-            bash tests/loud.sh bash tests/zypper.sh curl fontconfig gzip libcrypt1 Mesa-libEGL1 Mesa-libGL1 libwayland-client0 \
+            bash tests/loud.sh bash tests/zypper.sh curl fontconfig gpg2 gzip libcrypt1 Mesa-libEGL1 Mesa-libGL1 libwayland-client0 \
               libwayland-cursor0 libwayland-egl1 libX11-6 libX11-xcb1 libXcursor1 libXi6 libXrender1 libxkbcommon0 \
               libxkbcommon-x11-0 libdbus-1-3 findutils gawk grep perl shadow tar util-linux xz
             tar -xJf dist/rustyteX-*-linux-x64-portable.tar.xz -C /opt
@@ -384,6 +427,7 @@ jobs:
     runs-on: macos-latest
     env:
       TINYTEX_SHA256: c6b2be2473875aca88d46377b02747ec894e74622179c47c5211841be5be6e73
+      TLGPG_SHA256: 0b90832f4df281f5b8a3e2d4304618b0b5cabe19ddc4a9c585440e4def772bb0
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -396,9 +440,30 @@ jobs:
           mkdir -p dist-tex/TinyTeX
           tar -xJf tinytex.tar.xz -C dist-tex/TinyTeX --strip-components=1
           rm tinytex.tar.xz
+          curl -sSfL --proto '=https' --proto-redir '=https' --retry 3 -o tlgpg.tar.xz "https://www.texlive.info/tlgpg/archive/tlgpg.universal-darwin.tar.xz"
+          echo "$TLGPG_SHA256  tlgpg.tar.xz" | shasum -a 256 -c
+          tar -xJf tlgpg.tar.xz -C dist-tex/TinyTeX tlpkg/installer/gpg/gpg.universal-darwin
+          rm tlgpg.tar.xz
           PATH="$PWD/dist-tex/TinyTeX/bin/universal-darwin:$PATH"
-          tlmgr update --self
-          tlmgr install $TEX_PACKAGES biber
+          export TEXLIVE_DOWNLOADER=curl
+          curl -sSfL --proto '=https' --proto-redir '=https' --retry 3 -o texlive.asc https://www.tug.org/texlive/files/texlive.asc
+          gpg_bin="$PWD/dist-tex/TinyTeX/tlpkg/installer/gpg/gpg.universal-darwin"
+          gpg_home=$(mktemp -d)
+          chmod 700 "$gpg_home"
+          "$gpg_bin" --homedir "$gpg_home" --batch --quiet --import texlive.asc
+          "$gpg_bin" --homedir "$gpg_home" --list-keys --with-fingerprint --with-colons | awk -F: -v want="$TEXLIVE_GPG_FPR" '$1 == "pub" { pubs++ } $1 == "fpr" && pubs == 1 && fpr == "" { fpr = $10 } END { exit !(pubs == 1 && fpr == want) }'
+          rm -rf "$gpg_home"
+          tlmgr key add texlive.asc
+          rm texlive.asc
+          chmod -R u+w,go-w,a+rX dist-tex/TinyTeX/tlpkg/gpg
+          ok=0
+          for repo in $TEXLIVE_MIRRORS; do
+            if tlmgr --repository "$repo" --verify-repo=all update --self && tlmgr --repository "$repo" --verify-repo=all install $TEX_PACKAGES biber; then
+              ok=1
+              break
+            fi
+          done
+          [ "$ok" = 1 ]
           rm -rf dist-tex/TinyTeX/tlpkg/backups
       - run: cargo build --release --locked
       - run: cargo install cargo-about@0.9.3 --locked --features cli

@@ -991,6 +991,12 @@ pub struct Packages {
 }
 
 impl Packages {
+    /// Cancels pending consent and ignores any in-flight package install.
+    pub fn cancel(&mut self) {
+        self.agreed = false;
+        self.working = None;
+    }
+
     /// Reads the log of a finished compilation.
     pub fn look(&mut self, log: &str) {
         let missing = crate::packages::missing(log);

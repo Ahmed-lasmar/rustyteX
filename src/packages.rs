@@ -11,12 +11,11 @@ use crate::compile::{personal_fonts, personal_tree, quiet_command, tex_command};
 const TIMEOUT: Duration = Duration::from_secs(900);
 /// Packages for older versions of TeX Live, which the normal servers stop offering every spring.
 const ARCHIVE: &str = "https://ftp.math.utah.edu/pub/tex/historic/systems/texlive";
-/// Tried one after the other when the usual server does not answer. The first one chooses a server
-/// nearby, which can be that same one, so the others are fixed.
+/// Direct HTTPS mirrors tried in order when the first server does not answer.
 const MIRRORS: [&str; 3] = [
-    "https://mirror.ctan.org/systems/texlive/tlnet",
     "https://ftp.fau.de/ctan/systems/texlive/tlnet",
     "https://mirrors.mit.edu/CTAN/systems/texlive/tlnet",
+    "https://ctan.math.illinois.edu/systems/texlive/tlnet",
 ];
 
 /// Stands for the program that `biblatex` needs, which is not a file that TeX reads.
@@ -113,6 +112,43 @@ pub fn has_dnf() -> bool {
     cfg!(target_os = "linux") && Path::new("/usr/bin/dnf").exists()
 }
 
+fn has_curl() -> bool {
+    let sys_curl = if cfg!(windows) {
+        std::env::var_os("SystemRoot").is_some_and(|r| PathBuf::from(r).join("System32/curl.exe").is_file())
+    } else {
+        Path::new("/usr/bin/curl").is_file()
+    };
+    sys_curl
+        || std::env::var_os("PATH").is_some_and(|p| {
+            std::env::split_paths(&p).filter(|d| d.is_absolute()).any(|d| d.join(format!("curl{}", std::env::consts::EXE_SUFFIX)).is_file())
+        })
+}
+
+fn macos_gpg(texbin: &Path) -> Option<PathBuf> {
+    if !cfg!(target_os = "macos") || std::env::var_os("TL_GNUPG").is_some() {
+        return None;
+    }
+    let in_path = std::env::var_os("PATH").is_some_and(|p| {
+        std::env::split_paths(&p).filter(|d| d.is_absolute()).any(|d| d.join("gpg").is_file() || d.join("gpg2").is_file())
+    });
+    if in_path {
+        return None;
+    }
+    let real = fs::canonicalize(texbin).unwrap_or_else(|_| texbin.to_path_buf());
+    let shipped = real.parent().and_then(Path::parent).map(|root| root.join("tlpkg/installer/gpg")).is_some_and(|dir| {
+        ["gpg.universal-darwin", "gpg.x86_64-darwin", "gpg.x86_64-darwinlegacy", "gpg.arm64-darwin"]
+            .iter()
+            .any(|name| dir.join(name).is_file())
+    });
+    if shipped {
+        return None;
+    }
+    ["/opt/homebrew/bin/gpg", "/usr/local/bin/gpg", "/usr/local/MacGPG2/bin/gpg", "/run/current-system/sw/bin/gpg"]
+        .into_iter()
+        .map(PathBuf::from)
+        .find(|p| p.is_file())
+}
+
 /// Runs a program to its end. Returns its output, and whether it succeeded.
 fn run(program: &Path, args: &[&str], texbin: Option<&Path>) -> Result<(bool, String), String> {
     let stamp = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_nanos());
@@ -128,10 +164,12 @@ fn run(program: &Path, args: &[&str], texbin: Option<&Path>) -> Result<(bool, St
             // Where tlmgr puts packages if the TeX folder is read-only.
             command.env("TEXMFHOME", tree.display().to_string().replace('\\', "/"));
         }
-        if cfg!(windows) || Path::new("/usr/bin/curl").exists() {
-            // If the server cannot prove who it is, tlmgr would try again with wget, which does not
-            // ask for a proof. Packages contain programs, so that must fail.
+        if let Some(texbin) = texbin {
+            // Never let tlmgr fall back to wget, which does not verify server identity in some builds.
             command.env("TEXLIVE_DOWNLOADER", "curl");
+            if let Some(gpg) = macos_gpg(texbin) {
+                command.env("TL_GNUPG", gpg);
+            }
         }
         if let Some(fonts) = personal_fonts().filter(|_| args.contains(&"--usermode")) {
             let fonts = fonts.display().to_string().replace('\\', "/");
@@ -181,7 +219,7 @@ fn package_with(output: &str, file: &str) -> Option<String> {
 
 /// The lines of the output that explain a failure.
 fn reason(output: &str) -> String {
-    let lines: Vec<&str> = output.lines().map(str::trim).filter(|l| !l.is_empty() && !l.contains("pubkey missing")).collect();
+    let lines: Vec<&str> = output.lines().map(str::trim).filter(|l| !l.is_empty()).collect();
     lines[lines.len().saturating_sub(6)..].join("\n")
 }
 
@@ -192,7 +230,11 @@ struct Tlmgr<'a> {
     options: Vec<String>,
 }
 
-impl Tlmgr<'_> {
+impl<'a> Tlmgr<'a> {
+    fn new(program: &'a Path, texbin: &'a Path) -> Self {
+        Self { program, texbin, options: vec!["--verify-repo=all".to_owned(), "--repository".to_owned(), MIRRORS[0].to_owned()] }
+    }
+
     fn once(&self, args: &[&str]) -> Result<(bool, String), String> {
         let all: Vec<&str> = self.options.iter().map(String::as_str).chain(args.iter().copied()).collect();
         run(self.program, &all, Some(self.texbin))
@@ -312,7 +354,10 @@ pub fn install(texbin: &Path, file: &str) -> Result<(), String> {
             }
         }
         Some(Installer::Tlmgr(program)) => {
-            let mut tlmgr = Tlmgr { program: &program, texbin, options: Vec::new() };
+            if !has_curl() {
+                return Err(t!("curl is missing, so LaTeX packages cannot be downloaded safely.").to_owned());
+            }
+            let mut tlmgr = Tlmgr::new(&program, texbin);
             // Most packages have the name of their file, which saves searching for it.
             let name = title(file);
             if name != file && tlmgr.run(&["install", name]).is_ok() && finds(texbin, file) {
@@ -398,15 +443,18 @@ mod tests {
     /// `cargo test -- --ignored installs`
     #[test]
     fn tries_other_servers() {
-        let mut tlmgr = Tlmgr { program: Path::new("tlmgr"), texbin: Path::new(""), options: Vec::new() };
+        assert!(MIRRORS.iter().all(|m| m.starts_with("https://") && !m.contains("mirror.ctan.org")));
+        let mut tlmgr = Tlmgr::new(Path::new("tlmgr"), Path::new(""));
+        assert_eq!(tlmgr.options, ["--verify-repo=all", "--repository", MIRRORS[0]]);
         let output = "TLPDB::from_file could not get texlive.tlpdb from: https://example.org";
         assert_eq!(tlmgr.other_server(true, output), None);
         assert_eq!(tlmgr.other_server(false, "No space left"), None);
-        for mirror in MIRRORS {
-            assert_eq!(tlmgr.other_server(false, output), Some(mirror));
-            tlmgr.options.extend(["--repository".to_owned(), mirror.to_owned()]);
+        for mirror in &MIRRORS[1..] {
+            assert_eq!(tlmgr.other_server(false, output), Some(*mirror));
+            tlmgr.options.extend(["--repository".to_owned(), (*mirror).to_owned()]);
         }
         assert_eq!(tlmgr.other_server(false, output), None);
+        assert!(reason("not verified: pubkey missing").contains("pubkey missing"));
     }
 
     #[test]

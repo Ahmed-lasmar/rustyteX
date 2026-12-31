@@ -193,3 +193,40 @@ fn two_conflicts_on_one_file_keep_both_earlier_versions() {
         let _ = fs::remove_dir_all(dir);
     }
 }
+
+#[test]
+fn ending_a_session_keeps_shell_escape_off_and_clears_pending_recompiles() {
+    use collab::{Message, Session};
+    use operational_transform::OperationSeq;
+    let (dir, mut ui) = open_app("end-session-safe");
+    let (session, host, _sent) = Session::for_test();
+    ui.state_mut().begin_session(session, false);
+    host.send(Message::Welcome { id: 1, project: "Peer".into(), files: 1 }).unwrap();
+    host.send(Message::File { path: "main.tex".into(), bytes: b"hello\n".to_vec(), revision: 0 }).unwrap();
+    ui.run_steps(2);
+    let root = ui.state().project.as_ref().unwrap().root.clone();
+    assert!(ui.state().project.as_ref().unwrap().shared);
+
+    let mut op = OperationSeq::default();
+    op.retain(5);
+    op.insert(" world");
+    op.retain(1);
+    host.send(Message::File { path: "extra.tex".into(), bytes: b"extra\n".to_vec(), revision: 0 }).unwrap();
+    host.send(Message::Edit { path: "main.tex".into(), op, revision: 1 }).unwrap();
+    host.send(Message::Refused { reason: "ended".into() }).unwrap();
+    ui.run_steps(2);
+
+    assert!(ui.state().share.is_none());
+    assert!(!ui.state().recompile);
+    let project = ui.state().project.as_ref().unwrap();
+    assert!(project.shared);
+    assert!(project.last_edit.is_none());
+    assert_eq!(fs::read_to_string(root.join("main.tex")).unwrap(), "hello world\n");
+
+    std::thread::sleep(app::AUTOSAVE_DELAY + Duration::from_millis(50));
+    ui.run_steps(2);
+    assert!(!ui.state().recompile);
+    for dir in [dir, root] {
+        let _ = fs::remove_dir_all(dir);
+    }
+}

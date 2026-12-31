@@ -19,6 +19,8 @@ pub struct ProjectState {
     pub outline: Vec<Heading>,
     /// The index does not include the latest changes to the open file.
     pub stale: bool,
+    /// Opened or edited through a shared session, so compiling it must not start programs.
+    pub shared: bool,
 }
 
 impl ProjectState {

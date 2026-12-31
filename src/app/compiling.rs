@@ -133,7 +133,7 @@ impl App {
         let stop = self.compile_stop.clone();
         self.compiling_in.clone_from(&folder_name);
         let folder = self.build.clone();
-        let shared = self.share.is_some();
+        let shared = self.share.is_some() || self.project.as_ref().is_some_and(|p| p.shared);
         // While writing, the last good PDF is better than one with a mistake.
         let partial = !self.quiet || self.pdf.is_none();
         let (tx, rx) = mpsc::channel();

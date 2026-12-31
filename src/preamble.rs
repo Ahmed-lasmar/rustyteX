@@ -7,7 +7,9 @@ use std::path::{Path, PathBuf};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use crate::chapters::{RECORDER, START};
-use crate::compile::{mirror_dirs, no_memory, notes, personal_tree, run_tex, run_xelatex, tex_command, xelatex_name, How, Stop};
+use crate::compile::{
+    mirror_dirs, no_memory, notes, personal_tree, program_in, run_tex, run_xelatex, tex_command, xelatex_name, How, Stop,
+};
 use crate::kept::{self, Row};
 use crate::project::{is_picture, is_text};
 
@@ -183,6 +185,7 @@ impl Preamble {
     }
 
     /// Makes or checks the saved state for a document that was just compiled in `built`.
+    #[allow(clippy::too_many_arguments)]
     pub fn prepare(
         old: Option<Self>,
         folder: &Path,
@@ -190,8 +193,12 @@ impl Preamble {
         project: &Path,
         root: &Path,
         texbin: &Path,
+        shared: bool,
         stop: &Stop,
     ) -> Option<Self> {
+        if program_in(project).is_some() {
+            return None;
+        }
         let key = key(project, root, texbin)?;
         let mut new = match old.filter(|o| o.fits(&key)) {
             Some(old) => old,
@@ -210,7 +217,7 @@ impl Preamble {
             }
         };
         if new.state == State::Made {
-            let (same, log) = same_result(folder, built, project, root, texbin, stop);
+            let (same, log) = same_result(folder, built, project, root, texbin, shared, stop);
             if !stop.requested() && !no_memory(&log) {
                 new.state = if same { State::Usable } else { State::Refused };
                 if !same {
@@ -375,7 +382,10 @@ fn pages(xdv: &[u8]) -> Option<Vec<u8>> {
 }
 
 /// Whether a run with the saved state gives what the normal run in `built` gave, and its log.
-fn same_result(folder: &Path, built: &Path, project: &Path, root: &Path, texbin: &Path, stop: &Stop) -> (bool, String) {
+fn same_result(folder: &Path, built: &Path, project: &Path, root: &Path, texbin: &Path, shared: bool, stop: &Stop) -> (bool, String) {
+    if program_in(project).is_some() {
+        return (false, String::new());
+    }
     let (Some(job), Ok(relative)) = (root.file_stem(), root.strip_prefix(project)) else {
         return (false, String::new());
     };
@@ -389,7 +399,7 @@ fn same_result(folder: &Path, built: &Path, project: &Path, root: &Path, texbin:
         folder,
         &relative,
         &folder.join("__run.log"),
-        &How { format: Some(folder), ..Default::default() },
+        &How { format: Some(folder), shared, partial: false },
         stop,
     );
     let inside = |folder: &Path| -> Vec<(PathBuf, Vec<u8>)> {

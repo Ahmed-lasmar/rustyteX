@@ -1784,6 +1784,10 @@ msgid "No LaTeX package contains {file}. Check that its name is spelled correctl
 msgstr "Aucun package LaTeX ne contient {file}. Vérifiez que son nom est bien écrit."
 
 #: src/packages.rs
+msgid "curl is missing, so LaTeX packages cannot be downloaded safely."
+msgstr "curl est introuvable, donc les packages LaTeX ne peuvent pas être téléchargés en sécurité."
+
+#: src/packages.rs
 msgid "{file} was installed, but TeX does not find it."
 msgstr "{file} a été installé, mais TeX ne le trouve pas."
 
