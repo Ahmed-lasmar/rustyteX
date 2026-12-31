@@ -34,7 +34,7 @@ jobs:
       - run: rustup toolchain install 1.100.1 --profile minimal --component rustfmt,clippy
       - run: bash .github/loud.sh cargo fmt --check
         shell: bash
-      - run: bash .github/loud.sh cargo clippy --locked --all-targets -- -D warnings
+      - run: bash .github/loud.sh bash -c 'cargo clippy --locked --all-targets --message-format=short -- -D warnings > c.log 2>&1 || { grep -E "^(error|warning)|^src" c.log | head -40; exit 1; }'
         shell: bash
 
   windows:
