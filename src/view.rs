@@ -248,7 +248,8 @@ impl App {
                                     action = Some(TopAction::Palette);
                                 }
                                 ui.separator();
-                                if open && menu_item(ui, if self.show_files { t!("Hide files") } else { t!("Show files") }, "Ctrl+Shift+E") {
+                                if open && menu_item(ui, if self.show_files { t!("Hide files") } else { t!("Show files") }, "Ctrl+Shift+E")
+                                {
                                     self.show_files = !self.show_files;
                                 }
                                 if open && menu_item(ui, if self.show_log { t!("Hide log") } else { t!("Show log") }, "Ctrl+L") {
@@ -256,7 +257,11 @@ impl App {
                                 }
                                 if open {
                                     for (label, key, run) in [
-                                        (if self.show_outline { t!("Hide outline") } else { t!("Show outline") }, "", TopAction::ToggleOutline),
+                                        (
+                                            if self.show_outline { t!("Hide outline") } else { t!("Show outline") },
+                                            "",
+                                            TopAction::ToggleOutline,
+                                        ),
                                         (if self.show_pdf { t!("Hide preview") } else { t!("Show preview") }, "", TopAction::TogglePdf),
                                         (t!("Focus mode"), "F11", TopAction::Focus),
                                         (t!("Present PDF"), "F5", TopAction::Present),
@@ -268,7 +273,8 @@ impl App {
                                     ui.separator();
                                 }
                                 let mut live = self.cfg.live_preview;
-                                if ui.checkbox(&mut live, t!("Live preview")).on_hover_text(t!("Compile by itself after typing")).changed() {
+                                if ui.checkbox(&mut live, t!("Live preview")).on_hover_text(t!("Compile by itself after typing")).changed()
+                                {
                                     action = Some(TopAction::ToggleLive);
                                 }
                                 ui.menu_button(t!("Language"), |ui| {
