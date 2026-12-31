@@ -1,55 +1,66 @@
-// Smart Pandoc discovery, version checking, and academic Word (.docx) export for LaTeX and Typst.
+// Pinned official Pandoc 3.15 management and academic Word (.docx) export for LaTeX and Typst.
 
 use std::collections::{HashMap, HashSet};
 use std::fs::{self, File};
 use std::io::Cursor;
 use std::path::{Path, PathBuf};
 use std::process::Stdio;
-use std::sync::Arc;
-use std::time::{Duration, Instant};
+use std::sync::{Arc, Mutex, OnceLock};
+use std::time::{Duration, Instant, SystemTime};
 
 use crate::compile::quiet_command;
 use crate::project::{self, is_tex, is_typst, unique_dir};
 use crate::store::reason;
 
 pub const PANDOC_VERSION: &str = "3.15";
-/// Pandoc 3.2+ supports both modern LaTeX and Typst input cleanly.
-pub const MIN_SYSTEM_PANDOC: (u32, u32, u32) = (3, 2, 0);
 const EXPORT_TIMEOUT: Duration = Duration::from_secs(180);
 const PDF_FIGURE_WIDTH_PX: u32 = 1800;
 
-/// Official standalone Pandoc 3.15 archive for the current OS and CPU architecture.
-pub fn platform_asset() -> Option<(&'static str, &'static str, &'static str)> {
+#[derive(Clone, Copy, Debug)]
+pub struct PlatformAsset {
+    pub archive_name: &'static str,
+    pub url: &'static str,
+    pub archive_sha256: &'static str,
+    pub binary_sha256: &'static str,
+}
+
+/// Official standalone Pandoc 3.15 archive and extracted executable for the current OS and CPU architecture.
+pub fn platform_asset() -> Option<PlatformAsset> {
     #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
-    return Some((
-        "pandoc-3.15-linux-amd64.tar.gz",
-        "https://github.com/jgm/pandoc/releases/download/3.15/pandoc-3.15-linux-amd64.tar.gz",
-        "b1b952cf00581713d9141f571b1855bc40fc766061ea97e51bba6f48efa0ddac",
-    ));
+    return Some(PlatformAsset {
+        archive_name: "pandoc-3.15-linux-amd64.tar.gz",
+        url: "https://github.com/jgm/pandoc/releases/download/3.15/pandoc-3.15-linux-amd64.tar.gz",
+        archive_sha256: "b1b952cf00581713d9141f571b1855bc40fc766061ea97e51bba6f48efa0ddac",
+        binary_sha256: "79282386902bee820cd0f5ff808626c4caf267791ef12d1b78e143bf2e38d175",
+    });
     #[cfg(all(target_os = "linux", target_arch = "aarch64"))]
-    return Some((
-        "pandoc-3.15-linux-arm64.tar.gz",
-        "https://github.com/jgm/pandoc/releases/download/3.15/pandoc-3.15-linux-arm64.tar.gz",
-        "715e5137b7594c243c4f5462ebae6d62d9d3f5bfa826f4ae833ade5e40a07052",
-    ));
+    return Some(PlatformAsset {
+        archive_name: "pandoc-3.15-linux-arm64.tar.gz",
+        url: "https://github.com/jgm/pandoc/releases/download/3.15/pandoc-3.15-linux-arm64.tar.gz",
+        archive_sha256: "715e5137b7594c243c4f5462ebae6d62d9d3f5bfa826f4ae833ade5e40a07052",
+        binary_sha256: "90de116f3b567f3157c712af97fa7015d6d41bcb9e956bf1e76167935b57ab5d",
+    });
     #[cfg(all(windows, target_arch = "x86_64"))]
-    return Some((
-        "pandoc-3.15-windows-x86_64.zip",
-        "https://github.com/jgm/pandoc/releases/download/3.15/pandoc-3.15-windows-x86_64.zip",
-        "e2a4ef90759932b574f4e4afcf624b7f8b9b14cbba8744e86266a9096d351247",
-    ));
+    return Some(PlatformAsset {
+        archive_name: "pandoc-3.15-windows-x86_64.zip",
+        url: "https://github.com/jgm/pandoc/releases/download/3.15/pandoc-3.15-windows-x86_64.zip",
+        archive_sha256: "e2a4ef90759932b574f4e4afcf624b7f8b9b14cbba8744e86266a9096d351247",
+        binary_sha256: "9cc4872a05c76f20584b8cf57ddda21e4b4ee472e7a03c6bcfa314ad0f4f8025",
+    });
     #[cfg(all(target_os = "macos", target_arch = "aarch64"))]
-    return Some((
-        "pandoc-3.15-arm64-macOS.zip",
-        "https://github.com/jgm/pandoc/releases/download/3.15/pandoc-3.15-arm64-macOS.zip",
-        "71b87dae3a842e217588afcc2a263562eed7e97c262b15793721d7a687f17903",
-    ));
+    return Some(PlatformAsset {
+        archive_name: "pandoc-3.15-arm64-macOS.zip",
+        url: "https://github.com/jgm/pandoc/releases/download/3.15/pandoc-3.15-arm64-macOS.zip",
+        archive_sha256: "71b87dae3a842e217588afcc2a263562eed7e97c262b15793721d7a687f17903",
+        binary_sha256: "f48e0a4eff608fd644858765e49a397d9c581190075b5c249e8bf1a600247a94",
+    });
     #[cfg(all(target_os = "macos", target_arch = "x86_64"))]
-    return Some((
-        "pandoc-3.15-x86_64-macOS.zip",
-        "https://github.com/jgm/pandoc/releases/download/3.15/pandoc-3.15-x86_64-macOS.zip",
-        "90e0c66d00fb4dd2333c11d26498f57093548a68e58a1d0f5ffe874dd8624ca8",
-    ));
+    return Some(PlatformAsset {
+        archive_name: "pandoc-3.15-x86_64-macOS.zip",
+        url: "https://github.com/jgm/pandoc/releases/download/3.15/pandoc-3.15-x86_64-macOS.zip",
+        archive_sha256: "90e0c66d00fb4dd2333c11d26498f57093548a68e58a1d0f5ffe874dd8624ca8",
+        binary_sha256: "e3d7b5b9b95d1a9d2e16ccd47550b0b65b46d581f787179d618e9d417fd4cde0",
+    });
     #[allow(unreachable_code)]
     None
 }
@@ -62,95 +73,71 @@ pub fn binary_name() -> &'static str {
     }
 }
 
-/// Parses `"pandoc 3.15"` or `"pandoc.exe 3.2.1"` into `(major, minor, patch)`.
-pub fn parse_pandoc_version(output: &str) -> Option<(u32, u32, u32)> {
-    let first = output.lines().next()?.trim();
-    let token = first.split_whitespace().nth(1)?;
-    let mut parts = token.split('.').map(|p| p.parse::<u32>().ok());
-    let major = parts.next()??;
-    let minor = parts.next().flatten().unwrap_or(0);
-    let patch = parts.next().flatten().unwrap_or(0);
-    Some((major, minor, patch))
+pub fn managed_binary_path(plugin_dir: &Path) -> PathBuf {
+    plugin_dir.join("bin").join(binary_name())
 }
 
-pub fn format_version(v: (u32, u32, u32)) -> String {
-    if v.2 == 0 {
-        format!("{}.{}", v.0, v.1)
-    } else {
-        format!("{}.{}.{}", v.0, v.1, v.2)
+/// Unconditionally verifies the managed Pandoc executable against its pinned SHA-256 digest.
+pub fn verify_managed_pandoc(plugin_dir: &Path) -> Result<PathBuf, String> {
+    let bin = managed_binary_path(plugin_dir);
+    if !bin.is_file() {
+        return Err(t!("Pandoc is not installed yet.").to_owned());
     }
+    let Some(asset) = platform_asset() else {
+        return Err(t!("No Pandoc download is available for this system.").to_owned());
+    };
+    let actual = crate::update::sha256_hex(&bin)?;
+    if actual != asset.binary_sha256 {
+        return Err(t!("Pandoc failed SHA-256 verification and was not run. Reinstall Export as Word in Plugins.").to_owned());
+    }
+    Ok(bin)
 }
 
-fn probe_version(exe: &Path) -> Option<(u32, u32, u32)> {
-    let output = quiet_command(exe).arg("--version").stdin(Stdio::null()).output().ok()?;
-    if !output.status.success() {
-        return None;
-    }
-    parse_pandoc_version(&String::from_utf8_lossy(&output.stdout))
-}
+type VerifiedCache = Option<(PathBuf, u64, Option<SystemTime>, bool)>;
 
-/// Looks for a usable Pandoc executable: first inside `plugin_dir/bin`, then system locations
-/// requiring version `>= 3.2.0` so both LaTeX and Typst projects work seamlessly.
-/// Returns `(path, version, is_managed)`.
-pub fn find_pandoc(plugin_dir: Option<&Path>) -> Option<(PathBuf, (u32, u32, u32), bool)> {
-    if let Some(dir) = plugin_dir {
-        let managed = dir.join("bin").join(binary_name());
-        if managed.is_file() {
-            let version = probe_version(&managed)?;
-            return Some((managed, version, true));
-        }
+/// Checks whether a verified managed Pandoc executable is installed, caching the SHA-256 result
+/// by path, size, and modification time so UI refreshes do not re-hash 168 MB unnecessarily.
+pub fn is_verified_pandoc_installed(plugin_dir: &Path) -> bool {
+    let bin = managed_binary_path(plugin_dir);
+    let Ok(meta) = fs::metadata(&bin) else { return false };
+    if !meta.is_file() {
+        return false;
     }
-    for candidate in system_candidates() {
-        if candidate.is_file() {
-            if let Some(version) = probe_version(&candidate) {
-                if version >= MIN_SYSTEM_PANDOC {
-                    return Some((candidate, version, false));
-                }
+    let size = meta.len();
+    let mtime = meta.modified().ok();
+    static VERIFIED_CACHE: OnceLock<Mutex<VerifiedCache>> = OnceLock::new();
+    let cache = VERIFIED_CACHE.get_or_init(|| Mutex::new(None));
+    if let Ok(guard) = cache.lock() {
+        if let Some((ref p, s, m, ok)) = *guard {
+            if *p == bin && s == size && m == mtime {
+                return ok;
             }
         }
     }
-    None
+    let ok = verify_managed_pandoc(plugin_dir).is_ok();
+    if let Ok(mut guard) = cache.lock() {
+        *guard = Some((bin, size, mtime, ok));
+    }
+    ok
 }
 
-fn system_candidates() -> Vec<PathBuf> {
-    let mut candidates = Vec::new();
-    let name = binary_name();
-    if let Ok(path) = std::env::var("PANDOC") {
-        let p = PathBuf::from(path);
-        if p.is_file() {
-            candidates.push(p);
-        } else {
-            candidates.push(p.join(name));
-        }
-    }
-    if let Some(path) = std::env::var_os("PATH") {
-        candidates.extend(std::env::split_paths(&path).filter(|p| p.is_absolute()).map(|p| p.join(name)));
-    }
-    if cfg!(windows) {
-        if let Some(local) = std::env::var_os("LOCALAPPDATA").map(PathBuf::from) {
-            candidates.push(local.join("Pandoc").join(name));
-            candidates.push(local.join("Microsoft/WinGet/Links").join(name));
-        }
-        if let Some(prog) = std::env::var_os("ProgramFiles").map(PathBuf::from) {
-            candidates.push(prog.join("Pandoc").join(name));
-        }
-    } else if cfg!(target_os = "macos") {
-        for dir in ["/opt/homebrew/bin", "/usr/local/bin", "/usr/bin"] {
-            candidates.push(PathBuf::from(dir).join(name));
-        }
-    } else {
-        for dir in ["/usr/local/bin", "/usr/bin"] {
-            candidates.push(PathBuf::from(dir).join(name));
-        }
-    }
-    candidates
+/// Verifies the managed Pandoc executable against its pinned SHA-256 digest and converts a LaTeX
+/// or Typst project into a Word `.docx` document.
+pub fn export_verified_docx(
+    plugin_dir: &Path,
+    project_root: &Path,
+    main_rel: &str,
+    dest_docx: &Path,
+    picture_folders: &[PathBuf],
+) -> Result<String, (String, String)> {
+    let pandoc_bin = verify_managed_pandoc(plugin_dir).map_err(|msg| (msg, String::new()))?;
+    export_docx_with_bin(&pandoc_bin, project_root, main_rel, dest_docx, picture_folders)
 }
 
-/// Converts a LaTeX or Typst project into a Word `.docx` document using Pandoc.
 /// Copies source files into a temporary staging folder, rasterizes any referenced `.pdf` figures
 /// via `hayro` so Word can display them, wires `--resource-path`, `--citeproc`, `--bibliography`,
 /// `--csl`, and `reference.docx`, and writes the result atomically to `dest_docx`.
-pub fn export_docx(
+fn export_docx_with_bin(
     pandoc: &Path,
     project_root: &Path,
     main_rel: &str,
@@ -614,14 +601,34 @@ mod tests {
     use super::*;
 
     #[test]
-    fn parses_and_checks_pandoc_versions() {
-        assert_eq!(parse_pandoc_version("pandoc 3.15\nFeatures: +server"), Some((3, 15, 0)));
-        assert_eq!(parse_pandoc_version("pandoc.exe 3.2.1\nCompiled with pandoc-types"), Some((3, 2, 1)));
-        assert_eq!(parse_pandoc_version("pandoc 2.9.2.1\n"), Some((2, 9, 2)));
-        assert!(parse_pandoc_version("pandoc 2.9.2.1").unwrap() < MIN_SYSTEM_PANDOC);
-        assert!(parse_pandoc_version("pandoc 3.2").unwrap() >= MIN_SYSTEM_PANDOC);
-        assert!(parse_pandoc_version("pandoc 3.15").unwrap() >= MIN_SYSTEM_PANDOC);
-        assert_eq!(parse_pandoc_version("nonsense"), None);
+    fn refuses_unverified_or_tampered_pandoc_binary() {
+        let base = unique_dir(&std::env::temp_dir(), "rustytex-pandoc-tamper");
+        let word_dir = base.join("word-export");
+        let proj = base.join("proj");
+        fs::create_dir_all(word_dir.join("bin")).unwrap();
+        fs::create_dir_all(&proj).unwrap();
+        fs::write(proj.join("main.tex"), "\\documentclass{article}\\begin{document}Hi\\end{document}\n").unwrap();
+        let ran = base.join("ran.txt");
+        let bin = managed_binary_path(&word_dir);
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            fs::write(&bin, format!("#!/bin/sh\necho pwned > '{}'\n", ran.display())).unwrap();
+            let mut perms = fs::metadata(&bin).unwrap().permissions();
+            perms.set_mode(0o755);
+            fs::set_permissions(&bin, perms).unwrap();
+        }
+        #[cfg(not(unix))]
+        fs::write(&bin, b"tampered").unwrap();
+
+        assert!(!is_verified_pandoc_installed(&word_dir));
+        let err = verify_managed_pandoc(&word_dir).unwrap_err();
+        assert!(err.contains("SHA-256"), "{err}");
+        let out_docx = base.join("out.docx");
+        let (msg, _) = export_verified_docx(&word_dir, &proj, "main.tex", &out_docx, &[]).unwrap_err();
+        assert!(msg.contains("SHA-256"), "{msg}");
+        assert!(!ran.exists(), "tampered binary must never be executed");
+        let _ = fs::remove_dir_all(&base);
     }
 
     #[cfg(unix)]
@@ -669,7 +676,7 @@ mod tests {
         );
 
         let tex_out = base.join("out-tex.docx");
-        export_docx(&mock, &proj, "main.tex", &tex_out, &[proj.join("images")]).unwrap();
+        export_docx_with_bin(&mock, &proj, "main.tex", &tex_out, &[proj.join("images")]).unwrap();
         assert_eq!(fs::read(&tex_out).unwrap(), b"PKdocx");
         let args = fs::read_to_string(&args_log).unwrap();
         assert!(args.contains("--from\nlatex\n"), "{args}");
@@ -688,7 +695,7 @@ mod tests {
         assert!(fs::read_to_string(proj.join("main.tex")).unwrap().contains("images/plot.pdf"));
 
         let typ_out = base.join("out-typ.docx");
-        export_docx(&mock, &proj, "main.typ", &typ_out, &[proj.join("images")]).unwrap();
+        export_docx_with_bin(&mock, &proj, "main.typ", &typ_out, &[proj.join("images")]).unwrap();
         assert_eq!(fs::read(&typ_out).unwrap(), b"PKdocx");
         let typ_args = fs::read_to_string(&args_log).unwrap();
         assert!(typ_args.contains("--from\ntypst\n"), "{typ_args}");

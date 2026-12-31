@@ -238,12 +238,12 @@ impl App {
     }
 
     pub fn run_plugin(&mut self, id: &str, ctx: &egui::Context) {
-        let (manifest, plugin_dir, pandoc_bin) = {
+        let (manifest, plugin_dir) = {
             let Some(plugin) = self.plugins.find(id) else {
                 self.toast(t!("This plugin is not installed."), true);
                 return;
             };
-            (plugin.manifest.clone(), plugin.dir.clone(), plugin.pandoc.as_ref().map(|(p, _, _)| p.clone()))
+            (plugin.manifest.clone(), plugin.dir.clone())
         };
         if self.cfg.disabled_plugins.contains(id) {
             self.toast(t!("Enable this plugin first in Plugins."), false);
@@ -258,7 +258,7 @@ impl App {
         }
 
         if manifest.runner == "pandoc-docx" {
-            self.run_word_export(&manifest, &plugin_dir, pandoc_bin, ctx);
+            self.run_word_export(&manifest, &plugin_dir, ctx);
             return;
         }
         match manifest.tier {
@@ -267,61 +267,23 @@ impl App {
             }
             plugins::Tier::Wasm => self.run_wasm_plugin(&manifest, &plugin_dir, ctx),
             plugins::Tier::Tool => {
-                let Some((root, name, active_rel)) = self.project.as_ref().map(|p| (p.root.clone(), p.name(), p.active.clone())) else {
-                    return;
-                };
-                let output_path = if manifest.kind == plugins::Kind::Exporter {
-                    let default_name = format!("{name}.{}", manifest.extension);
-                    let Some(mut path) = rfd::FileDialog::new()
-                        .set_title(lang::name(&manifest.command))
-                        .add_filter(&manifest.filter_name, &[manifest.extension.as_str()])
-                        .set_directory(&root)
-                        .set_file_name(&default_name)
-                        .save_file()
-                    else {
-                        return;
-                    };
-                    if path.extension().is_none() {
-                        path.set_extension(&manifest.extension);
-                    }
-                    Some(path)
-                } else {
-                    None
-                };
-                let label = t!("Running {name}…", name = lang::name(&manifest.name));
-                self.work(
-                    ctx,
-                    label,
-                    move || plugins::run_generic_tool(&plugin_dir, &manifest, &root, active_rel.as_deref(), output_path.as_deref()),
-                    |app, _, result| match result {
-                        Ok(outcome) => app.apply_plugin_outcome(outcome, None),
-                        Err((message, log)) => {
-                            if !log.is_empty() {
-                                app.log = log;
-                                app.bottom_tab = BottomTab::Log;
-                                app.show_log = true;
-                            }
-                            app.toast(message, true);
-                        }
-                    },
-                );
+                self.toast(t!("Only verified built-in tool runners are supported."), true);
             }
         }
     }
 
-    fn run_word_export(&mut self, manifest: &plugins::Manifest, plugin_dir: &Path, pandoc_bin: Option<PathBuf>, ctx: &egui::Context) {
-        let Some(pandoc) = pandoc_bin.or_else(|| plugins::pandoc::find_pandoc(Some(plugin_dir)).map(|(p, _, _)| p)) else {
-            let ctx_bg = ctx.clone();
-            match self.plugins.install_starter("word-export", move || ctx_bg.request_repaint()) {
-                Ok(true) => self.toast(t!("Pandoc is ready. Click Export as Word again."), false),
-                Ok(false) => self.dialog = Dialog::Plugins,
-                Err(e) => {
-                    self.plugins.last_error = Some(e.clone());
-                    self.dialog = Dialog::Plugins;
-                }
-            }
+    fn run_word_export(&mut self, manifest: &plugins::Manifest, plugin_dir: &Path, ctx: &egui::Context) {
+        let bin_path = plugins::pandoc::managed_binary_path(plugin_dir);
+        if !bin_path.is_file() {
+            self.dialog = Dialog::ConfirmPluginProgram(dialogs::PendingProgramInstall::Starter("word-export".to_owned()));
             return;
-        };
+        }
+        if let Err(msg) = plugins::pandoc::verify_managed_pandoc(plugin_dir) {
+            self.plugins.last_error = Some(msg.clone());
+            self.toast(msg, true);
+            self.dialog = Dialog::Plugins;
+            return;
+        }
         let Some((root, name, main_rel, pic_folders)) = self.project.as_ref().and_then(|p| {
             let main_rel = p.document().or_else(|| p.active.clone())?;
             Some((p.root.clone(), p.name(), main_rel, self.picture_folders()))
@@ -342,11 +304,12 @@ impl App {
         if dest.extension().is_none() {
             dest.set_extension("docx");
         }
+        let plugin_dir_owned = plugin_dir.to_path_buf();
         let dest_for_msg = dest.clone();
         self.work(
             ctx,
             t!("Exporting to Word…").to_owned(),
-            move || plugins::pandoc::export_docx(&pandoc, &root, &main_rel, &dest, &pic_folders),
+            move || plugins::pandoc::export_verified_docx(&plugin_dir_owned, &root, &main_rel, &dest, &pic_folders),
             move |app, _, result| match result {
                 Ok(log) => {
                     if !log.trim().is_empty() {

@@ -52,44 +52,80 @@ fn plugins_menu_installs_toggles_and_runs_bibtex_clean() {
     click_menu(&mut ui, "File");
     assert!(!has_label(&ui, "Close project"), "File menu should be closed");
 
-    // Install all three starter plugins (supplying a mock Pandoc 3.15 binary for word-export).
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::PermissionsExt;
-        let word_bin = plugins_dir.join("word-export/bin");
-        fs::create_dir_all(&word_bin).unwrap();
-        let mock_pandoc = word_bin.join("pandoc");
-        fs::write(&mock_pandoc, "#!/bin/sh\necho 'pandoc 3.15'\n").unwrap();
-        let mut perms = fs::metadata(&mock_pandoc).unwrap().permissions();
-        perms.set_mode(0o755);
-        fs::set_permissions(&mock_pandoc, perms).unwrap();
-        assert!(ui.state_mut().plugins.install_starter("word-export", || {}).unwrap());
-    }
+    // Install bibtex-clean and academic-starter first.
     assert!(ui.state_mut().plugins.install_starter("bibtex-clean", || {}).unwrap());
     assert!(ui.state_mut().plugins.install_starter("academic-starter", || {}).unwrap());
     ui.run_steps(3);
 
+    // Open Manage plugins… dialog and verify all three entries render.
+    click_menu(&mut ui, "Plugins");
+    click_menu(&mut ui, "Manage plugins…");
+    ui.run_steps(3);
+    assert!(matches!(ui.state().dialog, Dialog::Plugins), "Dialog::Plugins should be open; visible={:?}", visible_labels(&ui));
+    assert!(has_label(&ui, "Export as Word (.docx)"), "missing word-export; visible={:?}", visible_labels(&ui));
+    assert!(has_label(&ui, "Clean & Format BibTeX"), "missing bibtex-clean; visible={:?}", visible_labels(&ui));
+    assert!(has_label(&ui, "Academic Starter Pack"), "missing academic-starter; visible={:?}", visible_labels(&ui));
+
+    // Clicking Install on word-export must ask for explicit consent first (no silent download).
+    click_menu(&mut ui, "Install");
+    ui.run_steps(3);
+    assert!(ui.state().plugins.installing.is_none(), "must not start downloading before user agrees");
+    assert!(
+        matches!(ui.state().dialog, Dialog::ConfirmPluginProgram(_)),
+        "expected ConfirmPluginProgram; visible={:?}",
+        visible_labels(&ui)
+    );
+    assert!(has_label(&ui, "Install Pandoc for Word export?"));
+    assert!(has_label(&ui, "Agree and install"));
+
+    // Cancelling returns to Manage plugins… without installing anything.
+    click_menu(&mut ui, "Cancel");
+    ui.run_steps(3);
+    assert!(matches!(ui.state().dialog, Dialog::Plugins));
+    assert!(ui.state().plugins.find("word-export").is_none());
+    click_menu(&mut ui, "Close");
+
+    // Write the word-export manifest (without Pandoc binary) to verify File menu toggling,
+    // consent gating on Run, and SHA-256 tamper refusal.
+    crate::plugins::catalog::write_word_export_manifest(&plugins_dir).unwrap();
+    ui.state_mut().plugins.refresh();
+    ui.run_steps(3);
+
     // After installing word-export, Export as Word (.docx)… appears in the File menu.
-    #[cfg(unix)]
-    {
-        click_menu(&mut ui, "File");
-        assert!(has_label(&ui, "Close project"), "File menu should be open; visible={:?}", visible_labels(&ui));
-        assert!(has_label(&ui, "Export as Word (.docx)…"));
-        click_menu(&mut ui, "File");
-        assert!(!has_label(&ui, "Close project"), "File menu should be closed");
+    click_menu(&mut ui, "File");
+    assert!(has_label(&ui, "Close project"), "File menu should be open; visible={:?}", visible_labels(&ui));
+    assert!(has_label(&ui, "Export as Word (.docx)…"));
+    click_menu(&mut ui, "File");
+    assert!(!has_label(&ui, "Close project"), "File menu should be closed");
 
-        // Disabling hides it again while keeping it installed on disk.
-        ui.state_mut().cfg.disabled_plugins.insert("word-export".to_owned());
-        ui.run_steps(2);
-        click_menu(&mut ui, "File");
-        assert!(has_label(&ui, "Close project"), "File menu should be open; visible={:?}", visible_labels(&ui));
-        assert!(!has_label(&ui, "Export as Word (.docx)…"));
-        click_menu(&mut ui, "File");
-        assert!(!has_label(&ui, "Close project"), "File menu should be closed");
+    // Disabling hides it again while keeping it installed on disk.
+    ui.state_mut().cfg.disabled_plugins.insert("word-export".to_owned());
+    ui.run_steps(2);
+    click_menu(&mut ui, "File");
+    assert!(has_label(&ui, "Close project"), "File menu should be open; visible={:?}", visible_labels(&ui));
+    assert!(!has_label(&ui, "Export as Word (.docx)…"));
+    click_menu(&mut ui, "File");
+    assert!(!has_label(&ui, "Close project"), "File menu should be closed");
 
-        ui.state_mut().cfg.disabled_plugins.remove("word-export");
-        ui.run_steps(2);
-    }
+    ui.state_mut().cfg.disabled_plugins.remove("word-export");
+    ui.run_steps(2);
+
+    // Running word-export without Pandoc binary must ask for agreement instead of downloading.
+    let ctx = ui.ctx.clone();
+    ui.state_mut().run_plugin("word-export", &ctx);
+    assert!(ui.state().plugins.installing.is_none());
+    assert!(matches!(ui.state().dialog, Dialog::ConfirmPluginProgram(_)));
+    ui.state_mut().dialog = Dialog::None;
+
+    // Running word-export with an unverified/tampered binary must refuse with SHA-256 error.
+    let bin = crate::plugins::pandoc::managed_binary_path(&plugins_dir.join("word-export"));
+    fs::create_dir_all(bin.parent().unwrap()).unwrap();
+    fs::write(&bin, b"unverified-binary").unwrap();
+    ui.state_mut().run_plugin("word-export", &ctx);
+    assert!(ui.state().plugins.last_error.as_deref().is_some_and(|e| e.contains("SHA-256")));
+    assert!(matches!(ui.state().dialog, Dialog::Plugins));
+    ui.state_mut().dialog = Dialog::None;
+    ui.run_steps(2);
 
     // Open Plugins menu and click Clean & Format BibTeX.
     click_menu(&mut ui, "Plugins");
@@ -102,17 +138,6 @@ fn plugins_menu_installs_toggles_and_runs_bibtex_clean() {
     let pos_adams = formatted.find("@book{adams2020,").expect("adams2020 should be sorted first");
     let pos_zhao = formatted.find("@article{zhao2024,").expect("zhao2024 should be formatted lowercase");
     assert!(pos_adams < pos_zhao, "{formatted}");
-
-    // Open Manage plugins… dialog via Plugins menu and verify all three entries render.
-    click_menu(&mut ui, "Plugins");
-    click_menu(&mut ui, "Manage plugins…");
-    ui.run_steps(3);
-    let is_open = matches!(ui.state().dialog, Dialog::Plugins);
-    assert!(is_open, "Dialog::Plugins should be open; visible={:?}", visible_labels(&ui));
-    assert!(has_label(&ui, "Export as Word (.docx)"), "missing word-export; visible={:?}", visible_labels(&ui));
-    assert!(has_label(&ui, "Clean & Format BibTeX"), "missing bibtex-clean; visible={:?}", visible_labels(&ui));
-    assert!(has_label(&ui, "Academic Starter Pack"), "missing academic-starter; visible={:?}", visible_labels(&ui));
-    click_menu(&mut ui, "Close");
 
     let _ = fs::remove_dir_all(&proj_dir);
     let _ = fs::remove_dir_all(&plugins_dir);

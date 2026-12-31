@@ -10,15 +10,12 @@ pub mod pandoc;
 pub mod wasm;
 
 use std::collections::HashSet;
-use std::fs::{self, File};
+use std::fs;
 use std::path::{Path, PathBuf};
-use std::process::Stdio;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{self, Receiver};
 use std::sync::Arc;
-use std::time::{Duration, Instant};
 
-use crate::compile::quiet_command;
 use crate::latex::Suggestion;
 use crate::project;
 use crate::store::reason;
@@ -43,8 +40,8 @@ pub struct InstalledPlugin {
     pub templates: Vec<Template>,
     pub dictionaries: Vec<ExtraDictionary>,
     pub snippets: Vec<Suggestion>,
-    /// Detected Pandoc version when `manifest.runner == "pandoc-docx"`.
-    pub pandoc: Option<(PathBuf, (u32, u32, u32), bool)>,
+    /// Whether the managed Pandoc executable is installed and matches its pinned SHA-256 digest.
+    pub pandoc_verified: bool,
 }
 
 pub enum InstallEvent {
@@ -150,8 +147,8 @@ impl Manager {
             let dictionaries = if dict_dir.is_dir() { load_dictionaries(&dict_dir) } else { Vec::new() };
             let snippets_path = path.join("snippets.txt");
             let snippets = fs::read_to_string(&snippets_path).map(|s| load_snippets(&s)).unwrap_or_default();
-            let pandoc = if manifest.runner == "pandoc-docx" { pandoc::find_pandoc(Some(&path)) } else { None };
-            plugins.push(InstalledPlugin { manifest, dir: path, templates, dictionaries, snippets, pandoc });
+            let pandoc_verified = manifest.runner == "pandoc-docx" && pandoc::is_verified_pandoc_installed(&path);
+            plugins.push(InstalledPlugin { manifest, dir: path, templates, dictionaries, snippets, pandoc_verified });
         }
         plugins.sort_by_key(|a| a.manifest.name.to_lowercase());
         self.installed = plugins;
@@ -216,43 +213,27 @@ impl Manager {
             }
             "word-export" => {
                 let plugin_dir = plugins_dir.join("word-export");
-                // Reuse system Pandoc >= 3.2 (or an already-downloaded copy) with 0 MB download.
-                if pandoc::find_pandoc(Some(&plugin_dir)).is_some() {
+                if pandoc::is_verified_pandoc_installed(&plugin_dir) {
                     catalog::write_word_export_manifest(&plugins_dir)?;
                     self.refresh();
                     return Ok(true);
                 }
-                let Some((asset_name, url, sha256)) = pandoc::platform_asset() else {
+                if pandoc::platform_asset().is_none() {
                     return Err(t!("No Pandoc download is available for this system.").to_owned());
-                };
+                }
                 let (tx, rx) = mpsc::channel();
                 let stop = Arc::new(AtomicBool::new(false));
                 let stop_bg = stop.clone();
                 std::thread::spawn(move || {
-                    let result = download::download_verified(url, sha256, asset_name, &stop_bg, |downloaded, total| {
-                        let _ = tx.send(InstallEvent::Progress { downloaded, total });
-                        on_update();
-                    });
-                    let (tmp_dir, archive) = match result {
-                        Ok(paths) => paths,
-                        Err(msg) => {
-                            let _ = tx.send(InstallEvent::Failed(msg));
-                            on_update();
-                            return;
-                        }
-                    };
-                    let _ = tx.send(InstallEvent::Installing);
-                    on_update();
-                    let dest_bin = plugin_dir.join("bin").join(pandoc::binary_name());
-                    let install_res = download::extract_binary_from_archive(&archive, pandoc::binary_name(), &dest_bin)
-                        .and_then(|_| catalog::write_word_export_manifest(&plugins_dir))
+                    let install_res = download_and_verify_pandoc(&plugin_dir, &stop_bg, &tx, &on_update)
+                        .and_then(|()| catalog::write_word_export_manifest(&plugins_dir))
                         .map(|_| ());
-                    let _ = fs::remove_dir_all(&tmp_dir);
                     match install_res {
                         Ok(()) => {
                             let _ = tx.send(InstallEvent::Done("word-export".to_owned()));
                         }
                         Err(msg) => {
+                            let _ = fs::remove_dir_all(&plugin_dir);
                             let _ = tx.send(InstallEvent::Failed(msg));
                         }
                     }
@@ -264,6 +245,68 @@ impl Manager {
             }
             _ => Err(t!("Unknown plugin: {name}", name = id)),
         }
+    }
+
+    /// Installs a verified `Tier::Tool` plugin ZIP after the user explicitly agreed to download Pandoc.
+    pub fn install_local_tool_zip(&mut self, zip_path: PathBuf, on_update: impl Fn() + Send + 'static) -> Result<bool, String> {
+        if self.installing.is_some() {
+            return Ok(false);
+        }
+        let manifest = download::peek_zip_manifest(&zip_path)?;
+        let plugins_dir = self.prepare_folder()?;
+        let plugin_dir = plugins_dir.join(&manifest.id);
+        self.last_error = None;
+        if pandoc::is_verified_pandoc_installed(&plugin_dir) {
+            let keep_dir = project::unique_dir(&plugins_dir, ".pandoc-keep");
+            fs::create_dir_all(&keep_dir).map_err(|e| t!("Could not prepare a folder for the plugin: {reason}.", reason = reason(&e)))?;
+            let saved_bin = keep_dir.join(pandoc::binary_name());
+            let cur_bin = pandoc::managed_binary_path(&plugin_dir);
+            let moved = fs::rename(&cur_bin, &saved_bin).is_ok();
+            let res = download::install_zip(&zip_path, &plugins_dir);
+            if moved {
+                let restored = pandoc::managed_binary_path(&plugin_dir);
+                if let Some(parent) = restored.parent() {
+                    let _ = fs::create_dir_all(parent);
+                }
+                let _ = fs::rename(&saved_bin, &restored);
+            }
+            let _ = fs::remove_dir_all(&keep_dir);
+            res?;
+            pandoc::verify_managed_pandoc(&plugin_dir)?;
+            self.refresh();
+            return Ok(true);
+        }
+        if pandoc::platform_asset().is_none() {
+            return Err(t!("No Pandoc download is available for this system.").to_owned());
+        }
+        let plugin_id = manifest.id;
+        let plugin_id_bg = plugin_id.clone();
+        let (tx, rx) = mpsc::channel();
+        let stop = Arc::new(AtomicBool::new(false));
+        let stop_bg = stop.clone();
+        std::thread::spawn(move || {
+            let _ = tx.send(InstallEvent::Installing);
+            on_update();
+            let installed = match download::install_zip(&zip_path, &plugins_dir) {
+                Ok(m) => m,
+                Err(msg) => {
+                    let _ = tx.send(InstallEvent::Failed(msg));
+                    on_update();
+                    return;
+                }
+            };
+            let target_dir = plugins_dir.join(&installed.id);
+            if let Err(msg) = download_and_verify_pandoc(&target_dir, &stop_bg, &tx, &on_update) {
+                let _ = fs::remove_dir_all(&target_dir);
+                let _ = tx.send(InstallEvent::Failed(msg));
+                on_update();
+                return;
+            }
+            let _ = tx.send(InstallEvent::Done(plugin_id_bg));
+            on_update();
+        });
+        self.installing = Some(InstallJob { plugin_id, downloaded: 0, total: None, installing: false, rx, stop });
+        Ok(false)
     }
 
     pub fn refresh_catalog(&mut self, manual: bool, on_update: impl Fn() + Send + 'static) {
@@ -343,30 +386,9 @@ impl Manager {
             };
             if manifest.runner == "pandoc-docx" {
                 let plugin_dir = plugins_dir.join(&manifest.id);
-                if pandoc::find_pandoc(Some(&plugin_dir)).is_none() {
-                    let Some((asset_name, url, sha256)) = pandoc::platform_asset() else {
-                        let _ = tx.send(InstallEvent::Failed(t!("No Pandoc download is available for this system.").to_owned()));
-                        on_update();
-                        return;
-                    };
-                    let dl_pandoc = download::download_verified(url, sha256, asset_name, &stop_bg, |downloaded, total| {
-                        let _ = tx.send(InstallEvent::Progress { downloaded, total });
-                        on_update();
-                    });
-                    let (ptmp, par) = match dl_pandoc {
-                        Ok(paths) => paths,
-                        Err(msg) => {
-                            let _ = tx.send(InstallEvent::Failed(msg));
-                            on_update();
-                            return;
-                        }
-                    };
-                    let _ = tx.send(InstallEvent::Installing);
-                    on_update();
-                    let dest_bin = plugin_dir.join("bin").join(pandoc::binary_name());
-                    let ext = download::extract_binary_from_archive(&par, pandoc::binary_name(), &dest_bin);
-                    let _ = fs::remove_dir_all(&ptmp);
-                    if let Err(msg) = ext {
+                if !pandoc::is_verified_pandoc_installed(&plugin_dir) {
+                    if let Err(msg) = download_and_verify_pandoc(&plugin_dir, &stop_bg, &tx, &on_update) {
+                        let _ = fs::remove_dir_all(&plugin_dir);
                         let _ = tx.send(InstallEvent::Failed(msg));
                         on_update();
                         return;
@@ -510,86 +532,25 @@ fn contains_language_option(source: &str, lang_name: &str) -> bool {
     })
 }
 
-/// Runs a generic Tier 2 CLI tool plugin (`manifest.program` + `manifest.args`).
-pub fn run_generic_tool(
+fn download_and_verify_pandoc(
     plugin_dir: &Path,
-    manifest: &Manifest,
-    project_root: &Path,
-    active_rel: Option<&str>,
-    output_path: Option<&Path>,
-) -> Result<RunOutcome, (String, String)> {
-    let bin_in_plugin = plugin_dir.join("bin").join(&manifest.program);
-    let program = if bin_in_plugin.is_file() {
-        bin_in_plugin
-    } else if cfg!(windows) && plugin_dir.join("bin").join(format!("{}.exe", manifest.program)).is_file() {
-        plugin_dir.join("bin").join(format!("{}.exe", manifest.program))
-    } else {
-        PathBuf::from(&manifest.program)
-    };
-    let active_abs = active_rel.map(|r| project_root.join(r)).unwrap_or_else(|| project_root.to_path_buf());
-    let output_str = output_path.map(|p| p.to_string_lossy().into_owned()).unwrap_or_default();
-    let args: Vec<String> = manifest
-        .args
-        .split_whitespace()
-        .map(|arg| {
-            arg.replace("{input}", &active_abs.to_string_lossy())
-                .replace("{output}", &output_str)
-                .replace("{project}", &project_root.to_string_lossy())
-                .replace("{active}", active_rel.unwrap_or(""))
-        })
-        .collect();
-    let log_path = std::env::temp_dir().join(format!("rustytex-tool-{}.log", std::process::id()));
-    let out_file = File::create(&log_path).map_err(|e| {
-        let msg = t!("Could not run {name}: {reason}.", name = manifest.name, reason = reason(&e));
-        (msg.clone(), msg)
-    })?;
-    let err_file = out_file.try_clone().map_err(|e| {
-        let msg = t!("Could not run {name}: {reason}.", name = manifest.name, reason = reason(&e));
-        (msg.clone(), msg)
-    })?;
-    let mut child = quiet_command(&program)
-        .args(&args)
-        .current_dir(project_root)
-        .stdin(Stdio::null())
-        .stdout(out_file)
-        .stderr(err_file)
-        .spawn()
-        .map_err(|e| {
-            let msg = t!("Could not start {name}: {reason}.", name = manifest.name, reason = reason(&e));
-            (msg.clone(), msg)
+    stop: &AtomicBool,
+    tx: &mpsc::Sender<InstallEvent>,
+    on_update: &(impl Fn() + Send + 'static),
+) -> Result<(), String> {
+    let asset = pandoc::platform_asset().ok_or_else(|| t!("No Pandoc download is available for this system.").to_owned())?;
+    let (tmp_dir, archive) =
+        download::download_verified(asset.url, asset.archive_sha256, asset.archive_name, stop, |downloaded, total| {
+            let _ = tx.send(InstallEvent::Progress { downloaded, total });
+            on_update();
         })?;
-    let started = Instant::now();
-    let (code, timed_out) = loop {
-        match child.try_wait() {
-            Ok(Some(status)) => break (status.code(), false),
-            Ok(None) if started.elapsed() < Duration::from_secs(120) => std::thread::sleep(Duration::from_millis(30)),
-            _ => {
-                let _ = child.kill();
-                let _ = child.wait();
-                break (None, true);
-            }
-        }
-    };
-    let log = fs::read_to_string(&log_path).unwrap_or_default();
-    let _ = fs::remove_file(&log_path);
-    if timed_out {
-        return Err((t!("{name} took too long and was stopped.", name = manifest.name), log));
-    }
-    if code != Some(0) {
-        let detail = log.lines().map(str::trim).find(|l| !l.is_empty()).unwrap_or("");
-        let msg = if detail.is_empty() {
-            t!("{name} failed. Check the log for details.", name = manifest.name)
-        } else {
-            t!("{name} failed: {detail}", name = manifest.name, detail = detail)
-        };
-        return Err((msg, log));
-    }
-    let toast = if let Some(out) = output_path {
-        (t!("Saved to {path}", path = out.display()), false)
-    } else {
-        (t!("{name} finished.", name = manifest.name), false)
-    };
-    Ok(RunOutcome { toast: Some(toast), log, ..Default::default() })
+    let _ = tx.send(InstallEvent::Installing);
+    on_update();
+    let dest_bin = pandoc::managed_binary_path(plugin_dir);
+    let ext = download::extract_binary_from_archive(&archive, pandoc::binary_name(), &dest_bin);
+    let _ = fs::remove_dir_all(&tmp_dir);
+    ext?;
+    download::verify_sha256(&dest_bin, asset.binary_sha256)
 }
 
 #[cfg(test)]
@@ -675,21 +636,17 @@ mod tests {
             println!("Installed {} v{} from {}", entry.id, entry.version, entry.url);
         }
 
-        // Download and extract real standalone Pandoc 3.15 if no system Pandoc >= 3.2 exists.
+        // Download, extract, and SHA-256 verify real standalone Pandoc 3.15 archive AND executable.
         let word_dir = plugins_dir.join("word-export");
-        let (pandoc_bin, pandoc_ver, managed) = match pandoc::find_pandoc(Some(&word_dir)) {
-            Some(found) => found,
-            None => {
-                let (asset_name, url, sha256) = pandoc::platform_asset().expect("platform pandoc asset");
-                let (tmp, archive) =
-                    download::download_verified(url, sha256, asset_name, &stop, |_, _| {}).expect("pandoc 3.15 download failed");
-                let dest_bin = word_dir.join("bin").join(pandoc::binary_name());
-                download::extract_binary_from_archive(&archive, pandoc::binary_name(), &dest_bin).expect("pandoc extract failed");
-                let _ = fs::remove_dir_all(&tmp);
-                pandoc::find_pandoc(Some(&word_dir)).expect("pandoc should now be runnable")
-            }
-        };
-        println!("Using Pandoc {} (managed={managed}): {}", pandoc::format_version(pandoc_ver), pandoc_bin.display());
+        let asset = pandoc::platform_asset().expect("platform pandoc asset");
+        let (tmp, archive) = download::download_verified(asset.url, asset.archive_sha256, asset.archive_name, &stop, |_, _| {})
+            .expect("pandoc 3.15 download failed");
+        let dest_bin = pandoc::managed_binary_path(&word_dir);
+        download::extract_binary_from_archive(&archive, pandoc::binary_name(), &dest_bin).expect("pandoc extract failed");
+        let _ = fs::remove_dir_all(&tmp);
+        download::verify_sha256(&dest_bin, asset.binary_sha256).expect("pandoc binary sha256 mismatch");
+        assert!(pandoc::verify_managed_pandoc(&word_dir).is_ok());
+        println!("Verified Pandoc {} binary at {}", pandoc::PANDOC_VERSION, dest_bin.display());
 
         let mut mgr = Manager::with_folder(plugins_dir.clone());
         mgr.refresh();
@@ -727,7 +684,7 @@ mod tests {
             [("main.tex", "latex.docx", "Hello Live Word Export"), ("main.typ", "typst.docx", "Hello Typst Export")]
         {
             let out_docx = base.join(out_name);
-            let log = pandoc::export_docx(&pandoc_bin, &proj, main_rel, &out_docx, &[proj.join("images")])
+            let log = pandoc::export_verified_docx(&word_dir, &proj, main_rel, &out_docx, &[proj.join("images")])
                 .unwrap_or_else(|(msg, log)| panic!("{main_rel} export failed: {msg}\n{log}"));
             println!("Exported {out_name} ({} bytes). Log: {}", fs::metadata(&out_docx).unwrap().len(), log.trim());
             let file = fs::File::open(&out_docx).unwrap();

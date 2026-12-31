@@ -115,8 +115,6 @@ pub struct Manifest {
     pub command: String,
     pub extension: String,
     pub filter_name: String,
-    pub program: String,
-    pub args: String,
     pub runner: String,
     pub wasm: String,
     pub input: WasmInput,
@@ -134,8 +132,6 @@ impl Manifest {
         let mut command = String::new();
         let mut extension = String::new();
         let mut filter_name = String::new();
-        let mut program = String::new();
-        let mut args = String::new();
         let mut runner = String::new();
         let mut wasm = String::new();
         let mut input = WasmInput::Document;
@@ -169,8 +165,6 @@ impl Manifest {
                 "command" => command = value.to_owned(),
                 "extension" => extension = value.trim_start_matches('.').to_ascii_lowercase(),
                 "filter" => filter_name = value.to_owned(),
-                "program" => program = value.to_owned(),
-                "args" => args = value.to_owned(),
                 "runner" => runner = value.to_owned(),
                 "wasm" => wasm = value.to_owned(),
                 "input" => {
@@ -206,8 +200,8 @@ impl Manifest {
                 filter_name = format!("{} document", extension.to_ascii_uppercase());
             }
         }
-        if tier == Tier::Tool && runner.is_empty() && program.is_empty() {
-            return Err(t!("Tool plugins must specify a program or runner.").to_owned());
+        if tier == Tier::Tool && runner != "pandoc-docx" {
+            return Err(t!("Only verified built-in tool runners are supported.").to_owned());
         }
         if tier == Tier::Wasm {
             if wasm.is_empty() {
@@ -217,7 +211,7 @@ impl Manifest {
                 return Err(t!("The plugin WebAssembly filename is invalid.").to_owned());
             }
         }
-        Ok(Self { id, name, version, tier, kind, summary, menu, command, extension, filter_name, program, args, runner, wasm, input })
+        Ok(Self { id, name, version, tier, kind, summary, menu, command, extension, filter_name, runner, wasm, input })
     }
 
     pub fn to_text(&self) -> String {
@@ -241,12 +235,6 @@ impl Manifest {
         }
         if !self.filter_name.is_empty() {
             let _ = writeln!(out, "filter: {}", self.filter_name);
-        }
-        if !self.program.is_empty() {
-            let _ = writeln!(out, "program: {}", self.program);
-        }
-        if !self.args.is_empty() {
-            let _ = writeln!(out, "args: {}", self.args);
         }
         if !self.runner.is_empty() {
             let _ = writeln!(out, "runner: {}", self.runner);
@@ -305,6 +293,8 @@ mod tests {
         assert!(Manifest::parse("id: no-name\n").is_err());
         assert!(Manifest::parse("id: bad-exp\nname: X\ntier: tool\nkind: exporter\nprogram: p\nextension: ../x\n").is_err());
         assert!(Manifest::parse("id: bad-tool\nname: X\ntier: tool\n").is_err());
+        assert!(Manifest::parse("id: custom-cli\nname: Custom\ntier: tool\nkind: action\nprogram: sh\n").is_err());
+        assert!(Manifest::parse("id: bad-runner\nname: Custom\ntier: tool\nkind: exporter\nextension: docx\nrunner: other\n").is_err());
         assert!(Manifest::parse("id: bad-wasm\nname: X\ntier: wasm\nwasm: ../a.wasm\n").is_err());
     }
 }

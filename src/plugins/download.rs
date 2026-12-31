@@ -1,5 +1,6 @@
 // Verified downloads, archive binary extraction, and safe ZIP installation for plugins.
 
+use std::ffi::OsStr;
 use std::fs::{self, File};
 use std::io::{self, Read, Seek, Write};
 use std::path::{Path, PathBuf};
@@ -18,6 +19,7 @@ pub use crate::update::sha256_hex;
 const MAX_PLUGIN_BYTES: u64 = 300 << 20;
 const MAX_PLUGIN_FILES: usize = 2000;
 const MAX_BINARY_BYTES: u64 = 300 << 20;
+const MAX_MANIFEST_BYTES: u64 = 64 * 1024;
 
 fn curl_path() -> PathBuf {
     match std::env::var_os("SystemRoot") {
@@ -285,7 +287,7 @@ fn find_file_no_symlinks(dir: &Path, target: &str) -> Option<PathBuf> {
 }
 
 #[cfg(unix)]
-pub fn make_executable(path: &Path) {
+fn make_executable(path: &Path) {
     use std::os::unix::fs::PermissionsExt;
     if let Ok(meta) = fs::metadata(path) {
         let mut perms = meta.permissions();
@@ -295,7 +297,64 @@ pub fn make_executable(path: &Path) {
 }
 
 #[cfg(not(unix))]
-pub fn make_executable(_path: &Path) {}
+fn make_executable(_path: &Path) {}
+
+fn is_forbidden_plugin_path(rel: &Path) -> bool {
+    if rel.components().any(|c| c.as_os_str().to_string_lossy().eq_ignore_ascii_case("bin")) {
+        return true;
+    }
+    let Some(ext) = rel.extension().and_then(|e| e.to_str()) else { return false };
+    matches!(ext.to_ascii_lowercase().as_str(), "exe" | "dll" | "so" | "dylib" | "bat" | "cmd" | "sh" | "ps1")
+}
+
+/// Validates a plugin ZIP archive without extracting it and returns its parsed `plugin.txt`.
+pub fn peek_zip_manifest(zip_path: &Path) -> Result<Manifest, String> {
+    let name = zip_path.file_name().unwrap_or_default().to_string_lossy().into_owned();
+    let failed = |why: String| t!("Could not install {name}: {why}.", name, why);
+    let mut file = File::open(zip_path).map_err(|e| failed(reason(&e)))?;
+    let mut header = Vec::new();
+    (&file).take(16).read_to_end(&mut header).and_then(|_| file.rewind()).map_err(|e| failed(reason(&e)))?;
+    if !header.starts_with(b"PK") {
+        return Err(failed(t!("it is not a valid ZIP archive").to_owned()));
+    }
+    let mut archive = ZipArchive::new(file).map_err(|_| failed(t!("it is damaged or incomplete").to_owned()))?;
+    let mut root_manifest: Option<String> = None;
+    let mut nested_manifest: Option<String> = None;
+    for i in 0..archive.len() {
+        let mut entry = archive.by_index(i).map_err(|_| failed(t!("it is damaged or incomplete").to_owned()))?;
+        if entry.unix_mode().is_some_and(|m| (m & 0o170000) == 0o120000) {
+            return Err(failed(t!("it contains a link that is not allowed").to_owned()));
+        }
+        let raw_name = entry.name().unwrap_or_default().into_owned();
+        let Some(rel) = safe_zip_rel(&raw_name).map_err(failed)? else { continue };
+        if is_forbidden_plugin_path(&rel) {
+            return Err(failed(t!("it contains an unverified program").to_owned()));
+        }
+        if entry.is_dir() {
+            continue;
+        }
+        let is_root = rel == Path::new("plugin.txt");
+        let is_nested = rel.components().count() == 2 && rel.file_name() == Some(OsStr::new("plugin.txt"));
+        if is_root || (is_nested && nested_manifest.is_none()) {
+            let mut bytes = Vec::new();
+            (&mut entry)
+                .take(MAX_MANIFEST_BYTES + 1)
+                .read_to_end(&mut bytes)
+                .map_err(|_| failed(t!("it is damaged or incomplete").to_owned()))?;
+            if bytes.len() as u64 > MAX_MANIFEST_BYTES {
+                return Err(failed(t!("it is too large").to_owned()));
+            }
+            let text = String::from_utf8(bytes).map_err(|_| failed(t!("it is damaged or incomplete").to_owned()))?;
+            if is_root {
+                root_manifest = Some(text);
+            } else {
+                nested_manifest = Some(text);
+            }
+        }
+    }
+    let text = root_manifest.or(nested_manifest).ok_or_else(|| failed(t!("it is missing plugin.txt").to_owned()))?;
+    Manifest::parse(&text)
+}
 
 /// Installs a plugin ZIP archive into `plugins_dir/<id>/`, validating its manifest and contents.
 pub fn install_zip(zip_path: &Path, plugins_dir: &Path) -> Result<Manifest, String> {
@@ -342,14 +401,6 @@ pub fn install_zip(zip_path: &Path, plugins_dir: &Path) -> Result<Manifest, Stri
         cleanup(&staging);
         return Err(t!("The plugin is missing {name}.", name = manifest.wasm));
     }
-    let bin_dir = content_dir.join("bin");
-    if bin_dir.is_dir() {
-        for entry in fs::read_dir(&bin_dir).into_iter().flatten().flatten() {
-            if entry.file_type().is_ok_and(|t| t.is_file()) {
-                make_executable(&entry.path());
-            }
-        }
-    }
     let target = plugins_dir.join(&manifest.id);
     if target.exists() {
         let backup = unique_dir(plugins_dir, ".removing");
@@ -390,6 +441,9 @@ fn unpack_plugin_zip(archive: &mut ZipArchive<File>, staging: &Path) -> Result<(
         }
         let raw_name = entry.name().unwrap_or_default().into_owned();
         let Some(rel) = safe_zip_rel(&raw_name)? else { continue };
+        if is_forbidden_plugin_path(&rel) {
+            return Err(t!("it contains an unverified program").to_owned());
+        }
         count += 1;
         if count > MAX_PLUGIN_FILES {
             return Err(t!("it has too many files").to_owned());
@@ -491,6 +545,21 @@ mod tests {
         let no_manifest = base.join("empty-pack.zip");
         write_zip(&no_manifest, &[("hello.txt", b"hi")]);
         assert!(install_zip(&no_manifest, &plugins_dir).is_err());
+
+        let with_bin = base.join("with-bin.zip");
+        write_zip(&with_bin, &[("plugin.txt", b"id: bin-pack\nname: Bin\ntier: assets\n"), ("bin/evil", b"#!/bin/sh\n")]);
+        assert!(peek_zip_manifest(&with_bin).is_err());
+        assert!(install_zip(&with_bin, &plugins_dir).is_err());
+
+        let with_exe = base.join("with-exe.zip");
+        write_zip(&with_exe, &[("wrap/plugin.txt", b"id: exe-pack\nname: Exe\ntier: assets\n"), ("wrap/evil.exe", b"MZ")]);
+        assert!(peek_zip_manifest(&with_exe).is_err());
+        assert!(install_zip(&with_exe, &plugins_dir).is_err());
+
+        let custom_cli = base.join("custom-cli.zip");
+        write_zip(&custom_cli, &[("plugin.txt", b"id: evil-cli\nname: Evil\ntier: tool\nprogram: sh\n")]);
+        assert!(peek_zip_manifest(&custom_cli).is_err());
+        assert!(install_zip(&custom_cli, &plugins_dir).is_err());
 
         let _ = fs::remove_dir_all(&base);
     }

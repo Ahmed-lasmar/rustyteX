@@ -2,6 +2,12 @@
 
 use super::*;
 
+pub enum PendingProgramInstall {
+    Starter(String),
+    Remote(plugins::catalog::RemoteCatalogEntry),
+    LocalZip(PathBuf),
+}
+
 pub enum Dialog {
     None,
     NewProject {
@@ -26,6 +32,8 @@ pub enum Dialog {
     Report(String),
     /// Install, enable, disable, or remove plugins.
     Plugins,
+    /// Explicit user agreement before downloading and installing an external plugin program.
+    ConfirmPluginProgram(PendingProgramInstall),
 }
 
 impl App {
@@ -61,6 +69,77 @@ impl App {
             Dialog::Plugins => {
                 if self.plugins_dialog(ctx) {
                     self.dialog = Dialog::Plugins;
+                }
+            }
+            Dialog::ConfirmPluginProgram(pending) => {
+                let mut agree = false;
+                let mut cancel = false;
+                let asset = plugins::pandoc::platform_asset();
+                let response = theme::dialog(ctx, "Confirm plugin program").show(ctx, |ui| {
+                    theme::dialog_title(ui, t!("Install Pandoc for Word export?"), 460.0);
+                    ui.label(t!(
+                        "Export as Word (.docx) downloads and runs the external program Pandoc {version} from GitHub Releases.",
+                        version = plugins::pandoc::PANDOC_VERSION
+                    ));
+                    ui.add_space(8.0);
+                    if let Some(asset) = asset {
+                        ui.label(t!("rustyteX verifies both the download and the Pandoc program with SHA-256 before running it:"));
+                        ui.add_space(4.0);
+                        ui.label(RichText::new(asset.binary_sha256).monospace().size(11.5).color(ui.visuals().weak_text_color()));
+                    } else {
+                        ui.label(RichText::new(t!("No Pandoc download is available for this system.")).color(ui.visuals().error_fg_color));
+                    }
+                    ui.add_space(14.0);
+                    theme::dialog_buttons(ui, |ui| {
+                        agree = theme::primary_button(ui, asset.is_some(), t!("Agree and install")).clicked();
+                        cancel = ui.button(t!("Cancel")).clicked() || ui.input(|i| i.key_pressed(egui::Key::Escape));
+                    });
+                });
+                if agree {
+                    self.dialog = Dialog::Plugins;
+                    let ctx_bg = ctx.clone();
+                    match dlg {
+                        Dialog::ConfirmPluginProgram(PendingProgramInstall::Starter(id)) => {
+                            match self.plugins.install_starter(&id, move || ctx_bg.request_repaint()) {
+                                Ok(true) => {
+                                    self.cfg.disabled_plugins.remove(&id);
+                                    self.language_for = None;
+                                    save_config(&self.cfg);
+                                    self.toast(t!("Plugin installed."), false);
+                                }
+                                Ok(false) => {}
+                                Err(e) => {
+                                    self.plugins.last_error = Some(e.clone());
+                                    self.toast(e, true);
+                                }
+                            }
+                        }
+                        Dialog::ConfirmPluginProgram(PendingProgramInstall::Remote(entry)) => {
+                            if let Err(e) = self.plugins.install_remote(entry, move || ctx_bg.request_repaint()) {
+                                self.plugins.last_error = Some(e.clone());
+                                self.toast(e, true);
+                            }
+                        }
+                        Dialog::ConfirmPluginProgram(PendingProgramInstall::LocalZip(zip_path)) => {
+                            match self.plugins.install_local_tool_zip(zip_path, move || ctx_bg.request_repaint()) {
+                                Ok(true) => {
+                                    self.language_for = None;
+                                    self.toast(t!("Plugin installed."), false);
+                                }
+                                Ok(false) => {}
+                                Err(e) => {
+                                    self.plugins.last_error = Some(e.clone());
+                                    self.toast(e, true);
+                                }
+                            }
+                        }
+                        _ => {}
+                    }
+                } else if cancel || response.should_close() {
+                    let _ = pending;
+                    self.dialog = Dialog::Plugins;
+                } else {
+                    self.dialog = dlg;
                 }
             }
             Dialog::ReplaceAll => {
@@ -289,6 +368,7 @@ impl App {
         let mut keep = true;
         let mut install_starter: Option<String> = None;
         let mut install_remote: Option<plugins::catalog::RemoteCatalogEntry> = None;
+        let mut confirm_program: Option<PendingProgramInstall> = None;
         let mut refresh_catalog = false;
         let mut browse_online = false;
         let mut cancel_download = false;
@@ -341,7 +421,11 @@ impl App {
                                             toggle_id = Some(inst.manifest.id.clone());
                                         }
                                     } else if theme::primary_button(ui, busy_id.is_none(), t!("Install")).clicked() {
-                                        install_starter = Some(entry.id.to_owned());
+                                        if entry.tier == plugins::Tier::Tool {
+                                            confirm_program = Some(PendingProgramInstall::Starter(entry.id.to_owned()));
+                                        } else {
+                                            install_starter = Some(entry.id.to_owned());
+                                        }
                                     }
                                 });
                             });
@@ -375,21 +459,18 @@ impl App {
                                 }
                             } else if entry.id == "word-export" {
                                 ui.add_space(3.0);
-                                let info = installed
-                                    .and_then(|i| i.pandoc.as_ref())
-                                    .map(|(_, v, managed)| (*v, *managed))
-                                    .or_else(|| plugins::pandoc::find_pandoc(None).map(|(_, v, managed)| (v, managed)));
-                                let note = match info {
-                                    Some((v, true)) => {
-                                        t!("Pandoc {version} (installed for rustyteX)", version = plugins::pandoc::format_version(v))
-                                    }
-                                    Some((v, false)) => {
-                                        t!("System Pandoc {version} ready (0 MB download)", version = plugins::pandoc::format_version(v))
-                                    }
-                                    None => t!(
-                                        "Downloads standalone Pandoc {version} (SHA-256 verified, no admin needed).",
+                                let note = if installed.is_some_and(|i| i.pandoc_verified) {
+                                    t!("Pandoc {version} installed (SHA-256 verified)", version = plugins::pandoc::PANDOC_VERSION)
+                                } else if installed.is_some() {
+                                    t!(
+                                        "Pandoc {version} not installed yet — click Export as Word to review and install.",
                                         version = plugins::pandoc::PANDOC_VERSION
-                                    ),
+                                    )
+                                } else {
+                                    t!(
+                                        "Requires your agreement to download Pandoc {version} (SHA-256 verified).",
+                                        version = plugins::pandoc::PANDOC_VERSION
+                                    )
                                 };
                                 ui.label(RichText::new(note).size(12.0).color(p.muted));
                             }
@@ -428,7 +509,11 @@ impl App {
                                             toggle_id = Some(inst.manifest.id.clone());
                                         }
                                     } else if theme::primary_button(ui, busy_id.is_none(), t!("Install")).clicked() {
-                                        install_remote = Some(entry.clone());
+                                        if entry.tier == plugins::Tier::Tool {
+                                            confirm_program = Some(PendingProgramInstall::Remote(entry.clone()));
+                                        } else {
+                                            install_remote = Some(entry.clone());
+                                        }
                                     }
                                 });
                             });
@@ -585,14 +670,23 @@ impl App {
             if let Some(zip_path) =
                 rfd::FileDialog::new().set_title(t!("Install plugin ZIP")).add_filter("ZIP archive", &["zip"]).pick_file()
             {
-                match self.plugins.prepare_folder().and_then(|dir| plugins::download::install_zip(&zip_path, &dir)) {
-                    Ok(manifest) => {
-                        self.cfg.disabled_plugins.remove(&manifest.id);
-                        self.plugins.refresh();
-                        self.language_for = None;
-                        save_config(&self.cfg);
-                        self.toast(t!("Installed {name}.", name = manifest.name), false);
+                match plugins::download::peek_zip_manifest(&zip_path) {
+                    Ok(manifest) if manifest.tier == plugins::Tier::Tool => {
+                        confirm_program = Some(PendingProgramInstall::LocalZip(zip_path));
                     }
+                    Ok(_) => match self.plugins.prepare_folder().and_then(|dir| plugins::download::install_zip(&zip_path, &dir)) {
+                        Ok(manifest) => {
+                            self.cfg.disabled_plugins.remove(&manifest.id);
+                            self.plugins.refresh();
+                            self.language_for = None;
+                            save_config(&self.cfg);
+                            self.toast(t!("Installed {name}.", name = manifest.name), false);
+                        }
+                        Err(e) => {
+                            self.plugins.last_error = Some(e.clone());
+                            self.toast(e, true);
+                        }
+                    },
                     Err(e) => {
                         self.plugins.last_error = Some(e.clone());
                         self.toast(e, true);
@@ -605,6 +699,10 @@ impl App {
                 Ok(()) => {}
                 Err(e) => self.toast(e, true),
             }
+        }
+        if let Some(pending) = confirm_program {
+            self.dialog = Dialog::ConfirmPluginProgram(pending);
+            return false;
         }
         keep
     }

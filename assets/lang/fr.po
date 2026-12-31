@@ -53,13 +53,9 @@ msgstr "Activez d’abord cette extension dans Extensions."
 msgid "This plugin provides templates, dictionaries, and snippets automatically."
 msgstr "Cette extension fournit automatiquement des modèles, des dictionnaires et des extraits."
 
-#: src/app/actions.rs
-msgid "Running {name}…"
-msgstr "Exécution de {name}…"
-
-#: src/app/actions.rs
-msgid "Pandoc is ready. Click Export as Word again."
-msgstr "Pandoc est prêt. Cliquez à nouveau sur Exporter en Word."
+#: src/app/actions.rs src/plugins/manifest.rs
+msgid "Only verified built-in tool runners are supported."
+msgstr "Seuls les outils intégrés vérifiés sont pris en charge."
 
 #: src/app/actions.rs src/plugins/pandoc.rs
 msgid "Open a .tex or .typ project to export as Word."
@@ -82,10 +78,14 @@ msgid "Could not read {name}: {reason}."
 msgstr "Impossible de lire {name} : {reason}."
 
 #: src/app/actions.rs
+msgid "Running {name}…"
+msgstr "Exécution de {name}…"
+
+#: src/app/actions.rs
 msgid "Save plugin output"
 msgstr "Enregistrer la sortie de l’extension"
 
-#: src/app/actions.rs src/plugins.rs
+#: src/app/actions.rs
 msgid "Saved to {path}"
 msgstr "Enregistré dans {path}"
 
@@ -186,6 +186,30 @@ msgid "Compilation failed"
 msgstr "Échec de la compilation"
 
 #: src/app/dialogs.rs
+msgid "Install Pandoc for Word export?"
+msgstr "Installer Pandoc pour l’exportation Word ?"
+
+#: src/app/dialogs.rs
+msgid "Export as Word (.docx) downloads and runs the external program Pandoc {version} from GitHub Releases."
+msgstr "Exporter en Word (.docx) télécharge et exécute le programme externe Pandoc {version} depuis GitHub Releases."
+
+#: src/app/dialogs.rs
+msgid "rustyteX verifies both the download and the Pandoc program with SHA-256 before running it:"
+msgstr "rustyteX vérifie le téléchargement et le programme Pandoc avec SHA-256 avant de l’exécuter :"
+
+#: src/app/dialogs.rs src/plugins.rs src/plugins/pandoc.rs
+msgid "No Pandoc download is available for this system."
+msgstr "Aucun téléchargement Pandoc n’est disponible pour ce système."
+
+#: src/app/dialogs.rs
+msgid "Agree and install"
+msgstr "Accepter et installer"
+
+#: src/app/dialogs.rs src/report.rs src/sync.rs src/tools.rs src/view/welcome.rs
+msgid "Cancel"
+msgstr "Annuler"
+
+#: src/app/dialogs.rs
 msgid "Replace in all files?"
 msgstr "Remplacer dans tous les fichiers ?"
 
@@ -196,10 +220,6 @@ msgstr "« {query} » devient « {with} » dans {files} fichiers. Cette acti
 #: src/app/dialogs.rs src/editor.rs
 msgid "Replace all"
 msgstr "Tout remplacer"
-
-#: src/app/dialogs.rs src/report.rs src/sync.rs src/tools.rs src/view/welcome.rs
-msgid "Cancel"
-msgstr "Annuler"
 
 #: src/app/dialogs.rs src/commands.rs src/view/welcome.rs
 msgid "New project"
@@ -350,16 +370,16 @@ msgid "Downloading…"
 msgstr "Téléchargement…"
 
 #: src/app/dialogs.rs
-msgid "Pandoc {version} (installed for rustyteX)"
-msgstr "Pandoc {version} (installé pour rustyteX)"
+msgid "Pandoc {version} installed (SHA-256 verified)"
+msgstr "Pandoc {version} installé (vérifié par SHA-256)"
 
 #: src/app/dialogs.rs
-msgid "System Pandoc {version} ready (0 MB download)"
-msgstr "Pandoc système {version} prêt (0 Mo à télécharger)"
+msgid "Pandoc {version} not installed yet — click Export as Word to review and install."
+msgstr "Pandoc {version} n’est pas encore installé — cliquez sur Exporter en Word pour vérifier et installer."
 
 #: src/app/dialogs.rs
-msgid "Downloads standalone Pandoc {version} (SHA-256 verified, no admin needed)."
-msgstr "Télécharge Pandoc {version} autonome (vérifié par SHA-256, sans droits administrateur)."
+msgid "Requires your agreement to download Pandoc {version} (SHA-256 verified)."
+msgstr "Demande votre accord pour télécharger Pandoc {version} (vérifié par SHA-256)."
 
 #: src/app/dialogs.rs
 msgid "Install from ZIP…"
@@ -1867,7 +1887,7 @@ msgstr "Impossible de charger le catalogue d’extensions. Vérifiez votre conne
 msgid "Could not load the plugin catalog: {detail}."
 msgstr "Impossible de charger le catalogue d’extensions : {detail}."
 
-#: src/plugins/download.rs
+#: src/plugins.rs src/plugins/download.rs
 msgid "Could not prepare a folder for the plugin: {reason}."
 msgstr "Impossible de préparer un dossier pour l’extension : {reason}."
 
@@ -1923,13 +1943,25 @@ msgstr "ce n’est pas une archive ZIP valide"
 msgid "it is damaged or incomplete"
 msgstr "elle est endommagée ou incomplète"
 
-#: src/plugins.rs src/plugins/download.rs
-msgid "Could not create the plugins folder: {reason}."
-msgstr "Impossible de créer le dossier des extensions : {reason}."
+#: src/plugins/download.rs
+msgid "it contains a link that is not allowed"
+msgstr "elle contient un lien non autorisé"
+
+#: src/plugins/download.rs
+msgid "it contains an unverified program"
+msgstr "elle contient un programme non vérifié"
+
+#: src/plugins/download.rs
+msgid "it is too large"
+msgstr "elle est trop volumineuse"
 
 #: src/plugins/download.rs
 msgid "it is missing plugin.txt"
 msgstr "le fichier plugin.txt est manquant"
+
+#: src/plugins.rs src/plugins/download.rs
+msgid "Could not create the plugins folder: {reason}."
+msgstr "Impossible de créer le dossier des extensions : {reason}."
 
 #: src/plugins/download.rs
 msgid "The plugin is missing {name}."
@@ -1940,16 +1972,8 @@ msgid "Could not install the plugin: {reason}."
 msgstr "Impossible d’installer l’extension : {reason}."
 
 #: src/plugins/download.rs
-msgid "it contains a link that is not allowed"
-msgstr "elle contient un lien non autorisé"
-
-#: src/plugins/download.rs
 msgid "it has too many files"
 msgstr "elle contient trop de fichiers"
-
-#: src/plugins/download.rs
-msgid "it is too large"
-msgstr "elle est trop volumineuse"
 
 #: src/plugins/download.rs
 msgid "it contains an unsafe path"
@@ -1992,12 +2016,16 @@ msgid "Exporter plugins must specify a simple file extension."
 msgstr "Les extensions d’exportation doivent indiquer une extension de fichier simple."
 
 #: src/plugins/manifest.rs
-msgid "Tool plugins must specify a program or runner."
-msgstr "Les extensions d’outil doivent indiquer un programme ou un exécuteur."
-
-#: src/plugins/manifest.rs
 msgid "The plugin WebAssembly filename is invalid."
 msgstr "Le nom du fichier WebAssembly de l’extension est invalide."
+
+#: src/plugins/pandoc.rs
+msgid "Pandoc is not installed yet."
+msgstr "Pandoc n’est pas encore installé."
+
+#: src/plugins/pandoc.rs
+msgid "Pandoc failed SHA-256 verification and was not run. Reinstall Export as Word in Plugins."
+msgstr "La vérification SHA-256 de Pandoc a échoué et il n’a pas été exécuté. Réinstallez Exporter en Word dans Extensions."
 
 #: src/plugins/pandoc.rs
 msgid "Could not prepare a folder for Word export: {reason}."
@@ -2072,36 +2100,8 @@ msgid "Could not remove the plugin: {reason}."
 msgstr "Impossible de supprimer l’extension : {reason}."
 
 #: src/plugins.rs
-msgid "No Pandoc download is available for this system."
-msgstr "Aucun téléchargement Pandoc n’est disponible pour ce système."
-
-#: src/plugins.rs
 msgid "Unknown plugin: {name}"
 msgstr "Extension inconnue : {name}"
-
-#: src/plugins.rs
-msgid "Could not run {name}: {reason}."
-msgstr "Impossible d’exécuter {name} : {reason}."
-
-#: src/plugins.rs
-msgid "Could not start {name}: {reason}."
-msgstr "Impossible de démarrer {name} : {reason}."
-
-#: src/plugins.rs
-msgid "{name} took too long and was stopped."
-msgstr "{name} a pris trop de temps et a été arrêté."
-
-#: src/plugins.rs
-msgid "{name} failed. Check the log for details."
-msgstr "{name} a échoué. Consultez le journal pour plus de détails."
-
-#: src/plugins.rs
-msgid "{name} failed: {detail}"
-msgstr "{name} a échoué : {detail}"
-
-#: src/plugins.rs
-msgid "{name} finished."
-msgstr "{name} est terminé."
 
 #: src/preview.rs
 msgid "Preview"
