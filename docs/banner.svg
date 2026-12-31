@@ -1,0 +1,42 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 380" width="1200" height="380" role="img" font-family="system-ui,-apple-system,'Segoe UI',Helvetica,Arial,sans-serif">
+<title>rustyteX: write LaTeX on the left, see the PDF on the right. For Windows, Linux and macOS.</title>
+<style>
+.a{animation:drift 14s ease-in-out infinite alternate}.b{animation:drift 18s ease-in-out -6s infinite alternate-reverse}.c{animation:drift 22s ease-in-out -3s infinite alternate}
+@keyframes drift{from{transform:translate(-60px,-20px)}to{transform:translate(70px,30px)}}
+.type{animation:type 9s steps(24,end) infinite both;transform-box:fill-box;transform-origin:0 50%}
+@keyframes type{0%{transform:scaleX(0)}16%,92%{transform:scaleX(1)}100%{transform:scaleX(1)}}
+.line{animation:show 9s ease-out infinite both}
+@keyframes show{0%{opacity:0;transform:translateY(7px)}8%,92%{opacity:1;transform:translateY(0)}100%{opacity:0}}
+.caret{animation:blink 1s steps(1) infinite}@keyframes blink{50%{opacity:0}}
+@media(prefers-reduced-motion:reduce){.a,.b,.c,.type,.line,.caret{animation:none}}
+</style>
+<defs>
+<clipPath id="card"><rect width="1200" height="380" rx="22"/></clipPath>
+<radialGradient id="o"><stop offset="0" stop-color="#ec7034" stop-opacity=".65"/><stop offset="1" stop-color="#ec7034" stop-opacity="0"/></radialGradient>
+<radialGradient id="u"><stop offset="0" stop-color="#338ced" stop-opacity=".55"/><stop offset="1" stop-color="#338ced" stop-opacity="0"/></radialGradient>
+<radialGradient id="v"><stop offset="0" stop-color="#9b5de5" stop-opacity=".5"/><stop offset="1" stop-color="#9b5de5" stop-opacity="0"/></radialGradient>
+<linearGradient id="t" x1="0" x2="1"><stop offset="0" stop-color="#ff9a55"/><stop offset="1" stop-color="#ec5f7b"/></linearGradient>
+</defs>
+<g clip-path="url(#card)">
+<rect width="1200" height="380" fill="#111319"/>
+<circle class="a" cx="180" cy="40" r="330" fill="url(#o)"/><circle class="b" cx="1000" cy="90" r="360" fill="url(#u)"/><circle class="c" cx="600" cy="420" r="340" fill="url(#v)"/>
+<g transform="translate(56 58) scale(.6)"><rect width="128" height="128" rx="26" fill="#181a1f"/><path d="M24 34h48v13H55v47H41V47H24z" fill="#fff"/><path d="M66 58h15l8 12 8-12h15L97 78l16 24H98l-9-14-9 14H65l16-24z" fill="#ec7034"/></g>
+<text x="150" y="118" font-size="66" font-weight="800" fill="#fff" textLength="284" lengthAdjust="spacingAndGlyphs">rustyte<tspan fill="#ec7034">X</tspan></text>
+<text x="56" y="194" font-size="31" font-weight="700" fill="url(#t)" textLength="430" lengthAdjust="spacingAndGlyphs">Write LaTeX. See the PDF.</text>
+<text x="56" y="232" font-size="19" fill="#c9d1d9">Fast, offline, free and open source.</text>
+<rect x="56" y="272" width="112" height="36" rx="18" fill="#0078d4" fill-opacity=".22" stroke="#0078d4"/><text x="112" y="296" font-size="16" font-weight="600" text-anchor="middle" fill="#fff">Windows</text><rect x="180" y="272" width="86" height="36" rx="18" fill="#e95420" fill-opacity=".22" stroke="#e95420"/><text x="223" y="296" font-size="16" font-weight="600" text-anchor="middle" fill="#fff">Linux</text><rect x="278" y="272" width="96" height="36" rx="18" fill="#8b949e" fill-opacity=".22" stroke="#8b949e"/><text x="326" y="296" font-size="16" font-weight="600" text-anchor="middle" fill="#fff">macOS</text><g transform="translate(540 52)">
+<rect width="360" height="276" rx="14" fill="#181a1f" stroke="#30363d"/>
+<circle cx="22" cy="22" r="5" fill="#ff5f57"/><circle cx="40" cy="22" r="5" fill="#febc2e"/><circle cx="58" cy="22" r="5" fill="#28c840"/>
+<g font-family="ui-monospace,SFMono-Regular,Consolas,'Liberation Mono',monospace" font-size="16"><clipPath id="c0"><rect class="type" style="animation-delay:-5.0s" x="22" y="49" width="171.2" height="24"/></clipPath><text clip-path="url(#c0)" x="22" y="66" xml:space="preserve" textLength="163.2" lengthAdjust="spacingAndGlyphs"><tspan fill="#ff7b72">\section</tspan><tspan fill="#a5d6ff">{Results}</tspan></text><clipPath id="c1"><rect class="type" style="animation-delay:-4.3s" x="22" y="83" width="132.8" height="24"/></clipPath><text clip-path="url(#c1)" x="22" y="100" xml:space="preserve" textLength="124.8" lengthAdjust="spacingAndGlyphs"><tspan fill="#e6edf3">The energy is</tspan></text><clipPath id="c2"><rect class="type" style="animation-delay:-3.6s" x="22" y="117" width="161.6" height="24"/></clipPath><text clip-path="url(#c2)" x="22" y="134" xml:space="preserve" textLength="153.6" lengthAdjust="spacingAndGlyphs"><tspan fill="#ff7b72">\begin</tspan><tspan fill="#d2a8ff">{equation}</tspan></text><clipPath id="c3"><rect class="type" style="animation-delay:-2.9s" x="22" y="151" width="104" height="24"/></clipPath><text clip-path="url(#c3)" x="22" y="168" xml:space="preserve" textLength="96" lengthAdjust="spacingAndGlyphs"><tspan fill="#ffa657">  E = mc^2</tspan></text><clipPath id="c4"><rect class="type" style="animation-delay:-2.2s" x="22" y="185" width="142.4" height="24"/></clipPath><text clip-path="url(#c4)" x="22" y="202" xml:space="preserve" textLength="134.4" lengthAdjust="spacingAndGlyphs"><tspan fill="#ff7b72">\end</tspan><tspan fill="#d2a8ff">{equation}</tspan></text><clipPath id="c5"><rect class="type" style="animation-delay:-1.5s" x="22" y="219" width="171.2" height="24"/></clipPath><text clip-path="url(#c5)" x="22" y="236" xml:space="preserve" textLength="163.2" lengthAdjust="spacingAndGlyphs"><tspan fill="#8b949e">% saved by itself</tspan></text><rect class="caret" x="192" y="222" width="9" height="20" fill="#ec7034"/></g></g>
+<g transform="translate(920 40)">
+<rect width="224" height="300" rx="10" fill="#fff"/>
+<text class="line" style="animation-delay:-5.1s" x="22" y="48" font-size="19" font-weight="700" fill="#15171c" font-family="Georgia,'Times New Roman',serif">1&#160;&#160;Results</text>
+<g fill="#c3c8d0">
+<g class="line" style="animation-delay:-4.4s"><rect x="22" y="68" width="180" height="7" rx="3"/><rect x="22" y="84" width="150" height="7" rx="3"/></g>
+</g>
+<text class="line" style="animation-delay:-2.9s" x="112" y="130" font-size="22" text-anchor="middle" font-style="italic" fill="#15171c" font-family="Georgia,'Times New Roman',serif">E = mc&#178;</text>
+<g class="line" style="animation-delay:-2.2s" fill="#c3c8d0"><rect x="22" y="154" width="180" height="7" rx="3"/><rect x="22" y="170" width="164" height="7" rx="3"/></g>
+<g class="line" style="animation-delay:-1.5s"><rect x="40" y="254" width="26" height="24" fill="#ec7034"/><rect x="78" y="228" width="26" height="50" fill="#338ced"/><rect x="116" y="242" width="26" height="36" fill="#9b5de5"/><rect x="154" y="204" width="26" height="74" fill="#2da44e"/><path d="M28 279h168" stroke="#59636e"/></g>
+</g>
+</g>
+</svg>

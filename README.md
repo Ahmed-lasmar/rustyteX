@@ -1,8 +1,6 @@
 <div align="center">
 
-<img src="packaging/rustytex.svg" width="112" alt="">
-
-# rustyteX
+<a href="#download"><img src="docs/banner.svg" width="100%" alt="rustyteX: write LaTeX on the left and see the PDF on the right. For Windows, Linux and macOS."></a>
 
 **The fast LaTeX editor for Windows, Linux and macOS.**<br>
 Write on the left and see the PDF on the right. It works offline, without an account, and it is free.
@@ -13,14 +11,28 @@ Write on the left and see the PDF on the right. It works offline, without an acc
 [![License](https://img.shields.io/github/license/mouradbenabdallah/rustyteX?color=0a7d3b)](LICENSE)
 [![Stars](https://img.shields.io/github/stars/mouradbenabdallah/rustyteX?style=flat&color=8957e5)](https://github.com/mouradbenabdallah/rustyteX/stargazers)
 
-[![Download for Windows](https://img.shields.io/badge/Download_for-Windows-0078d4?style=for-the-badge)](https://github.com/mouradbenabdallah/rustyteX/releases/download/v3.1.4/rustyteX-3.1.4-windows-x64-setup.exe)
-[![Download for Ubuntu](https://img.shields.io/badge/Download_for-Ubuntu-e95420?style=for-the-badge&logo=ubuntu&logoColor=white)](https://github.com/mouradbenabdallah/rustyteX/releases/download/v3.1.4/rustytex_3.1.4_amd64.deb)
-[![Download for Fedora](https://img.shields.io/badge/Download_for-Fedora-51a2da?style=for-the-badge&logo=fedora&logoColor=white)](https://github.com/mouradbenabdallah/rustyteX/releases/download/v3.1.4/rustytex-3.1.4-1.x86_64.rpm)
-[![Download for Arch](https://img.shields.io/badge/Download_for-Arch-1793d1?style=for-the-badge&logo=archlinux&logoColor=white)](https://github.com/mouradbenabdallah/rustyteX/releases/download/v3.1.4/rustytex-bin-3.1.4-1-x86_64.pkg.tar.zst)
-[![Download for macOS](https://img.shields.io/badge/Download_for-macOS-000000?style=for-the-badge&logo=apple&logoColor=white)](https://github.com/mouradbenabdallah/rustyteX/releases/download/v3.1.4/rustyteX-3.1.4-macos.dmg)
-[![Discord: bllobbby](https://img.shields.io/badge/Discord-bllobbby-5865f2?style=for-the-badge&logo=discord&logoColor=white)](#contact)
+[**Download**](#download) &nbsp;&middot;&nbsp; [**Features**](#features) &nbsp;&middot;&nbsp; [**Install**](#install) &nbsp;&middot;&nbsp; [**Contribute**](#contributing) &nbsp;&middot;&nbsp; [**Contact**](#contact)
 
-<sub>macOS is new and experimental: <a href="#macos-experimental">read this first</a>.</sub>
+</div>
+
+<p align="center"><img src="docs/line.svg" width="100%" height="4" alt=""></p>
+
+## Download
+
+One click, no account. Pick your system:
+
+| Your computer | Get rustyteX | LaTeX engine |
+| :--- | :---: | :--- |
+| **Windows** 10 and 11 | [![Download for Windows](https://img.shields.io/badge/Download-Windows-0078d4?style=for-the-badge)](https://github.com/mouradbenabdallah/rustyteX/releases/download/v3.1.4/rustyteX-3.1.4-windows-x64-setup.exe) | Included |
+| **Ubuntu**, Debian, Linux Mint | [![Download for Ubuntu](https://img.shields.io/badge/Download-Ubuntu-e95420?style=for-the-badge&logo=ubuntu&logoColor=white)](https://github.com/mouradbenabdallah/rustyteX/releases/download/v3.1.4/rustytex_3.1.4_amd64.deb) | Included |
+| **Arch** | [![Download for Arch](https://img.shields.io/badge/Download-Arch-1793d1?style=for-the-badge&logo=archlinux&logoColor=white)](https://github.com/mouradbenabdallah/rustyteX/releases/download/v3.1.4/rustytex-bin-3.1.4-1-x86_64.pkg.tar.zst) | Included |
+| **Fedora** | [![Download for Fedora](https://img.shields.io/badge/Download-Fedora-51a2da?style=for-the-badge&logo=fedora&logoColor=white)](https://github.com/mouradbenabdallah/rustyteX/releases/download/v3.1.4/rustytex-3.1.4-1.x86_64.rpm) | Installed with it |
+| **macOS** (experimental), Apple Silicon | [![Download for macOS](https://img.shields.io/badge/Download-macOS-000000?style=for-the-badge&logo=apple&logoColor=white)](https://github.com/mouradbenabdallah/rustyteX/releases/download/v3.1.4/rustyteX-3.1.4-macos.dmg) | [Install MacTeX first](#macos-experimental) |
+
+Other Linux, or nothing to install? Take a portable file from the
+[latest release](https://github.com/mouradbenabdallah/rustyteX/releases/latest). Stuck? See [Install](#install).
+
+<div align="center">
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/main-dark.png">
@@ -28,6 +40,8 @@ Write on the left and see the PDF on the right. It works offline, without an acc
 </picture>
 
 </div>
+
+<p align="center"><img src="docs/line.svg" width="100%" height="4" alt=""></p>
 
 ## Fast, also with 200 pages
 
@@ -67,6 +81,8 @@ To measure your own computer, [get the source code](#build-from-source) and run
 `cargo test --release times_reports -- --ignored --nocapture`.
 
 </details>
+
+<p align="center"><img src="docs/line.svg" width="100%" height="4" alt=""></p>
 
 ## Features
 
@@ -171,6 +187,8 @@ You can also write [Typst](https://typst.app) documents (`.typ`). Typst is not i
 - **Autosave** while you type, and safe saving that never leaves half a file
 - **Focus mode**, and full-screen presentation for slides
 - **Light and dark theme** with an animated switch
+
+<p align="center"><img src="docs/line.svg" width="100%" height="4" alt=""></p>
 
 ## Install
 
@@ -304,6 +322,8 @@ open *Help > About rustyteX* and untick *Check for updates at startup*.
 
 </details>
 
+<p align="center"><img src="docs/line.svg" width="100%" height="4" alt=""></p>
+
 ## Work together
 
 Open *File > Work together*, choose *Start sharing*, and send the invitation to the others. They paste
@@ -358,12 +378,16 @@ A question, an idea, or something does not work?
 On Discord, add **`bllobbby`** as a friend and write to me. In the app, *Help > Report a problem*
 prepares a report that you can read and change before you send it.
 
+<p align="center"><img src="docs/line.svg" width="100%" height="4" alt=""></p>
+
 ## Contributing
 
 Everybody is welcome. You can [translate the app](assets/lang/README.md) or
 [add a template](assets/templates/README.md) without writing code.
 [CONTRIBUTING.md](CONTRIBUTING.md) explains how to build and test the app and which file does what.
 Please report security problems [privately](SECURITY.md).
+
+<p align="center"><img src="docs/line.svg" width="100%" height="4" alt=""></p>
 
 ## Thank you
 
