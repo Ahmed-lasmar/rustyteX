@@ -67,10 +67,7 @@ impl SyncTex {
         let root = root.to_string_lossy().replace('\\', "/");
         let root = root.trim_end_matches('/');
         // On a Mac the folder may be behind a link, as the temporary folder is; TeX writes where it leads.
-        let real = fs::canonicalize(root)
-            .ok()
-            .filter(|_| cfg!(target_os = "macos"))
-            .map(|path| path.to_string_lossy().into_owned());
+        let real = fs::canonicalize(root).ok().filter(|_| cfg!(target_os = "macos")).map(|path| path.to_string_lossy().into_owned());
         let mut out = Self::default();
         // Without a PDF, XeTeX counts from one inch inside the page.
         let (mut left, mut top) = (0.0, 0.0);
