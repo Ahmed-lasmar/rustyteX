@@ -1,7 +1,7 @@
 // Reads SyncTeX data, which links places in the PDF to lines in the source files.
 
-use std::fs;
 use std::collections::HashMap;
+use std::fs;
 use std::ops::Range;
 use std::path::Path;
 
@@ -67,7 +67,10 @@ impl SyncTex {
         let root = root.to_string_lossy().replace('\\', "/");
         let root = root.trim_end_matches('/');
         // On a Mac the folder may be behind a link, as the temporary folder is; TeX writes where it leads.
-        let real = fs::canonicalize(root).ok().filter(|_| cfg!(target_os = "macos")).map(|path| path.to_string_lossy().into_owned());
+        let real = fs::canonicalize(root)
+            .ok()
+            .filter(|_| cfg!(target_os = "macos"))
+            .map(|path| path.to_string_lossy().into_owned());
         let mut out = Self::default();
         // Without a PDF, XeTeX counts from one inch inside the page.
         let (mut left, mut top) = (0.0, 0.0);
