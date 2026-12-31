@@ -4,7 +4,7 @@
 
 # rustyteX
 
-**The fast LaTeX editor for Windows and Linux.**<br>
+**The fast LaTeX editor for Windows, Linux and macOS.**<br>
 Write on the left and see the PDF on the right. It works offline, without an account, and it is free.
 
 [![Version](https://img.shields.io/github/v/release/mouradbenabdallah/rustyteX?label=version&color=c8501e)](https://github.com/mouradbenabdallah/rustyteX/releases/latest)
@@ -17,7 +17,10 @@ Write on the left and see the PDF on the right. It works offline, without an acc
 [![Download for Ubuntu](https://img.shields.io/badge/Download_for-Ubuntu-e95420?style=for-the-badge&logo=ubuntu&logoColor=white)](https://github.com/mouradbenabdallah/rustyteX/releases/download/v3.1.4/rustytex_3.1.4_amd64.deb)
 [![Download for Fedora](https://img.shields.io/badge/Download_for-Fedora-51a2da?style=for-the-badge&logo=fedora&logoColor=white)](https://github.com/mouradbenabdallah/rustyteX/releases/download/v3.1.4/rustytex-3.1.4-1.x86_64.rpm)
 [![Download for Arch](https://img.shields.io/badge/Download_for-Arch-1793d1?style=for-the-badge&logo=archlinux&logoColor=white)](https://github.com/mouradbenabdallah/rustyteX/releases/download/v3.1.4/rustytex-bin-3.1.4-1-x86_64.pkg.tar.zst)
+[![Download for macOS](https://img.shields.io/badge/Download_for-macOS-000000?style=for-the-badge&logo=apple&logoColor=white)](https://github.com/mouradbenabdallah/rustyteX/releases/download/v3.1.4/rustyteX-3.1.4-macos.dmg)
 [![Discord: bllobbby](https://img.shields.io/badge/Discord-bllobbby-5865f2?style=for-the-badge&logo=discord&logoColor=white)](#contact)
+
+<sub>macOS is new and experimental: <a href="#macos-experimental">read this first</a>.</sub>
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/main-dark.png">
@@ -156,7 +159,9 @@ You can also write [Typst](https://typst.app) documents (`.typ`). Typst is not i
 - **Live preview:** the PDF follows shortly after you stop typing
 - **Missing LaTeX packages** are installed with one click
 - **Citations and references** with BibTeX or Biber, resolved automatically
-- **GitHub and GitLab sync:** commit, push and pull without leaving the app
+- **Copy text from the PDF:** select it with the mouse, also across pages
+- **Git sync** with GitHub, GitLab, Overleaf or any Git server: clone, commit, push and pull without leaving the app
+- **One-click updates** on Windows and on installed Linux packages
 - **Find and replace** in a file or in the whole project
 - **Spell checking** in English and French
 - **In English and French:** the app and the Windows installer speak the language of the computer.
@@ -220,6 +225,23 @@ and lets Fedora install it when you press *Install*.
 > [!TIP]
 > On any other Linux, unpack the `linux-x64-portable.tar.xz` and start `rustytex`.
 
+### macOS (experimental)
+
+macOS support is new and nobody has tried it on a Mac yet. If something does not work,
+[tell us](https://github.com/mouradbenabdallah/rustyteX/issues/new/choose).
+
+1. You need a Mac with **Apple Silicon** (M1 or newer) and macOS 11 or newer.
+2. TeX is **not** included. Install [MacTeX](https://tug.org/mactex/) first.
+3. Download the `.dmg` file, open it, and drag rustyteX into your *Applications* folder.
+4. The app is not signed by Apple, so macOS blocks it the first time. Open it once, then choose
+   *Open Anyway* under *System Settings > Privacy & Security*.
+
+If macOS says that the app is damaged, run this once in the Terminal:
+
+```
+xattr -dr com.apple.quarantine /Applications/rustyteX.app
+```
+
 ## Use
 
 Open a file or a folder, and write. If you open a chapter, rustyteX opens the whole project it
@@ -228,6 +250,8 @@ belongs to.
 <details>
 <summary><b>Keyboard shortcuts</b></summary>
 <br>
+
+On a Mac, use ⌘ where the table says Ctrl.
 
 | Key | Action |
 | --- | --- |
@@ -273,7 +297,7 @@ contains `xelatex`.
 <br>
 
 Your documents are ordinary files on your computer. They leave it only if you share a project or
-sync it with GitHub or GitLab.
+sync it with a Git server.
 
 At startup, rustyteX asks GitHub for the latest version number and nothing else. To turn this off,
 open *Help > About rustyteX* and untick *Check for updates at startup*.
@@ -306,7 +330,7 @@ uses the internet only for this:
 - When it starts, it asks GitHub for the number of the newest version. To switch that off, clear
   *Check for updates at startup* under *Help > About rustyteX*. Updates are only downloaded and
   installed when you click *Update*.
-- When you click on it: installing a LaTeX package, saving to GitHub or GitLab, sharing a project, and pages
+- When you click on it: installing a LaTeX package, syncing with a Git server, sharing a project, and pages
   that open in your browser. A report of a problem is only sent if you send it there yourself.
 - When compiling a Typst document that imports third-party packages (such as `@preview/...`),
   Typst downloads those packages from the Typst package registry (`packages.typst.org`) and caches
@@ -354,14 +378,14 @@ These people made rustyteX better with their code.
 <br><br>
 <a href="https://github.com/Ahmed-lasmar"><b>@Ahmed-lasmar</b></a>
 <br>
-GitLab support and<br>faster writing in long files
+GitLab, one-click updates,<br>the welcome screen and<br>faster writing
 </td>
 <td align="center" valign="top" width="25%">
 <a href="https://github.com/noalibi99"><img src="https://github.com/noalibi99.png?size=320" width="160" height="160" alt="Profile picture of noalibi99"></a>
 <br><br>
 <a href="https://github.com/noalibi99"><b>@noalibi99</b></a>
 <br>
-Typst documents
+macOS, Typst and<br>text selection in the PDF
 </td>
 <td align="center" valign="top" width="25%">
 <a href="https://github.com/Achraf-Rejouan"><img src="https://github.com/Achraf-Rejouan.png?size=320" width="160" height="160" alt="Profile picture of Achraf-Rejouan"></a>
