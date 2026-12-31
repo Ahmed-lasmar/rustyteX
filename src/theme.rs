@@ -163,14 +163,24 @@ pub fn semibold(text: impl Into<String>) -> RichText {
 
 pub fn install_fonts(ctx: &egui::Context) {
     let mut fonts = FontDefinitions::default();
-    for (name, bytes) in [
-        ("inter", include_bytes!("../assets/fonts/Inter-Regular.ttf").as_slice()),
-        ("inter-semibold", include_bytes!("../assets/fonts/Inter-SemiBold.ttf").as_slice()),
-        ("jetbrains-mono", include_bytes!("../assets/fonts/JetBrainsMono-Regular.ttf").as_slice()),
-        ("icons", include_bytes!("../assets/fonts/Icons.ttf").as_slice()),
-        ("symbols", include_bytes!("../assets/fonts/Symbols.otf").as_slice()),
+    let crisp_text = egui::epaint::text::FontTweak {
+        hinting_target: egui::epaint::text::HintingTarget::Smooth(egui::epaint::text::SmoothHinting {
+            light: false,
+            symmetric_rendering: true,
+            preserve_linear_metrics: false,
+        }),
+        ..Default::default()
+    };
+    for (name, bytes, text_face) in [
+        ("inter", include_bytes!("../assets/fonts/Inter-Regular.ttf").as_slice(), true),
+        ("inter-semibold", include_bytes!("../assets/fonts/Inter-SemiBold.ttf").as_slice(), true),
+        ("jetbrains-mono", include_bytes!("../assets/fonts/JetBrainsMono-Regular.ttf").as_slice(), true),
+        ("icons", include_bytes!("../assets/fonts/Icons.ttf").as_slice(), false),
+        ("symbols", include_bytes!("../assets/fonts/Symbols.otf").as_slice(), false),
     ] {
-        fonts.font_data.insert(name.into(), Arc::new(FontData::from_static(bytes)));
+        let data = FontData::from_static(bytes);
+        let data = if text_face { data.tweak(crisp_text.clone()) } else { data };
+        fonts.font_data.insert(name.into(), Arc::new(data));
     }
     // The default fonts stay as fallbacks for characters these do not have.
     let fallback = fonts.families[&FontFamily::Proportional].clone();
@@ -265,13 +275,28 @@ pub fn primary_button(ui: &mut egui::Ui, enabled: bool, text: &str) -> egui::Res
 /// A centered dialog over a dimmed window.
 pub fn dialog(ctx: &egui::Context, name: &str) -> egui::Modal {
     let frame = egui::Frame::popup(&ctx.global_style()).inner_margin(egui::Margin::same(20));
-    egui::Modal::new(egui::Id::unique(("dialog", name))).frame(frame).backdrop_color(Color32::from_black_alpha(90))
+    egui::Modal::new(egui::Id::unique(("dialog", name))).frame(frame).backdrop_color(Color32::from_black_alpha(150))
 }
 
 pub fn dialog_title(ui: &mut egui::Ui, title: &str, width: f32) {
     ui.set_width(width);
     ui.label(semibold(title).size(16.0));
     ui.add_space(10.0);
+}
+
+/// Dialog header with a title on the left and a subtle `×` close button on the right.
+/// Returns `true` if the close button was clicked.
+pub fn dialog_header(ui: &mut egui::Ui, title: &str, width: f32) -> bool {
+    ui.set_width(width);
+    let mut closed = false;
+    ui.horizontal(|ui| {
+        ui.label(semibold(title).size(16.0));
+        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+            closed = icon_button(ui, icon::CLOSE, t!("Close"), true).clicked();
+        });
+    });
+    ui.add_space(10.0);
+    closed
 }
 
 /// A right-aligned row; the first button added is the rightmost.

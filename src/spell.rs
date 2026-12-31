@@ -45,9 +45,13 @@ impl Language {
 
 /// Whether the document asks for French, through babel or polyglossia.
 pub fn is_french(source: &str) -> bool {
-    let french = |l: &str| ["french", "francais", "frenchb"].iter().any(|n| l.contains(n));
     let loads = |l: &str| ["babel", "documentclass", "setdefaultlanguage", "setmainlanguage"].iter().any(|n| l.contains(n));
-    source.lines().map(|l| l.split('%').next().unwrap_or("")).any(|l| french(l) && loads(l))
+    source.match_indices("french").chain(source.match_indices("francais")).any(|(at, _)| {
+        let start = source[..at].rfind('\n').map_or(0, |i| i + 1);
+        let end = source[at..].find('\n').map_or(source.len(), |i| at + i);
+        let line = source[start..end].split('%').next().unwrap_or("");
+        (line.contains("french") || line.contains("francais")) && loads(line)
+    })
 }
 
 fn load(language: Language) -> Option<Dictionary> {
@@ -248,8 +252,14 @@ mod tests {
     #[test]
     fn detects_the_language() {
         assert!(is_french("\\usepackage[french]{babel}"));
+        assert!(is_french("\\usepackage[frenchb]{babel}"));
+        assert!(is_french("\\usepackage[francais]{babel}"));
+        assert!(is_french("\\documentclass[french]{report}"));
+        assert!(is_french("\\setmainlanguage{french}"));
         assert!(is_french("\\setdefaultlanguage{french}"));
         assert!(!is_french("% \\usepackage[french]{babel}\nThe french babel"[..30].trim()));
+        assert!(!is_french("% \\usepackage[french]{babel}\n\\usepackage[english]{babel}"));
+        assert!(is_french("% comment french\n\\usepackage[french]{babel}"));
         assert!(!is_french("We speak french."));
     }
 }

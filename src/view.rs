@@ -20,9 +20,9 @@ use super::*;
 use crate::spell::Language;
 use crate::theme::{self, icon, icon_button, icon_font, primary_button, semibold, Palette, ACCENT};
 
-pub const BAR_HEIGHT: f32 = 38.0;
+pub const BAR_HEIGHT: f32 = 35.0;
 
-const ROW_HEIGHT: f32 = 25.0;
+const ROW_HEIGHT: f32 = 24.0;
 
 pub fn ease_out(t: f32) -> f32 {
     1.0 - (1.0 - t.clamp(0.0, 1.0)).powi(3)
@@ -105,7 +105,7 @@ impl App {
         let mut compile = false;
         let frame = Frame::new().fill(p.chrome).inner_margin(Margin::symmetric(8, 0));
         let mut shown = !self.focus;
-        egui::Panel::top("top_bar").exact_size(42.0).frame(frame).show_collapsible(ui, &mut shown, |ui| {
+        egui::Panel::top("top_bar").exact_size(38.0).frame(frame).show_collapsible(ui, &mut shown, |ui| {
             let center = ui.max_rect().center();
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                 ui.add_space(4.0);
@@ -160,10 +160,13 @@ impl App {
                             if menu_item(ui, t!("Import ZIP…"), "") {
                                 action = Some(TopAction::ImportZip);
                             }
-                            if menu_item(ui, t!("Clone from GitHub…"), "") {
+                            if menu_item(ui, t!("Clone Git repository…"), "") {
                                 action = Some(TopAction::Clone);
                             }
                             ui.separator();
+                            if open && menu_item(ui, t!("Open project folder"), "") {
+                                action = Some(TopAction::OpenProjectFolder);
+                            }
                             if open && menu_item(ui, t!("Save"), "Ctrl+S") {
                                 action = Some(TopAction::Save);
                             }
@@ -173,7 +176,13 @@ impl App {
                             if open && menu_item(ui, t!("Work together…"), "") {
                                 action = Some(TopAction::Share);
                             }
-                            if open && menu_item(ui, t!("Sync with GitHub…"), "") {
+                            let sync_label = match self.git_host() {
+                                git::Host::GitHub => t!("Sync with GitHub…"),
+                                git::Host::GitLab => t!("Sync with GitLab…"),
+                                git::Host::Overleaf => t!("Sync with Overleaf…"),
+                                git::Host::Generic => t!("Sync with Git…"),
+                            };
+                            if open && menu_item(ui, sync_label, "") {
                                 action = Some(TopAction::Git);
                             }
                             if open && menu_item(ui, t!("Export project as ZIP…"), "") {
@@ -280,7 +289,10 @@ impl App {
                             }
                         });
                         ui.menu_button(t!("Help"), |ui| {
-                            ui.set_min_width(170.0);
+                            ui.set_min_width(210.0);
+                            if menu_item(ui, t!("Check for updates"), "") {
+                                action = Some(TopAction::CheckUpdates);
+                            }
                             if menu_item(ui, t!("Report a problem…"), "") {
                                 action = Some(TopAction::Report);
                             }
@@ -323,7 +335,7 @@ impl App {
         let p = &self.colors();
         let frame = Frame::new().fill(p.chrome).inner_margin(Margin::symmetric(12, 0));
         let mut shown = !self.focus;
-        egui::Panel::bottom("status_bar").exact_size(26.0).frame(frame).show_collapsible(ui, &mut shown, |ui| {
+        egui::Panel::bottom("status_bar").exact_size(24.0).frame(frame).show_collapsible(ui, &mut shown, |ui| {
             ui.horizontal_centered(|ui| {
                 let small = |text: String, color| RichText::new(text).size(12.0).color(color);
                 if self.texbin.is_none() {
@@ -345,10 +357,11 @@ impl App {
                 }
                 ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                     ui.spacing_mut().item_spacing.x = 18.0;
-                    if let Some(project) = self.project.as_ref().filter(|p| p.active.is_some()) {
+                    if self.project.as_ref().is_some_and(|p| p.active.is_some()) {
                         let (line, column) = self.cursor;
+                        let words = self.word_count(ui);
                         ui.label(small(t!("Line {line}, column {column}", line, column), p.muted));
-                        ui.label(small(t!("{count} words", count = project.buffer.split_whitespace().count()), p.muted));
+                        ui.label(small(t!("{count} words", count = words), p.muted));
                     }
                 });
             });

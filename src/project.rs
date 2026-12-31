@@ -2,7 +2,9 @@
 
 use crate::latex::{self, FileInfo};
 use crate::spell::Language;
-use crate::templates::{self, Template};
+use crate::templates;
+#[cfg(test)]
+use crate::templates::Template;
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -26,6 +28,9 @@ pub fn latex_escape(s: &str) -> String {
 
 // ---------- Configuration ----------
 
+pub const DEFAULT_FILES_RATIO: f32 = 0.138;
+pub const DEFAULT_PDF_RATIO: f32 = 0.44;
+
 #[derive(Clone)]
 pub struct Config {
     pub last_project: Option<PathBuf>,
@@ -44,6 +49,18 @@ pub struct Config {
     pub spelling: Language,
     /// Of the app. Empty for the one of the computer.
     pub language: String,
+    /// Remembered default parent folder for new, cloned, imported, and shared projects.
+    pub workspace: Option<PathBuf>,
+    /// Recently used parent folders for quick selection in placement dialogs.
+    pub recent_workspaces: Vec<PathBuf>,
+    /// Last unmaximized inner window size in logical points, or `None` before the first monitor fit.
+    pub window_size: Option<(f32, f32)>,
+    /// Whether the window was maximized when last used.
+    pub maximized: bool,
+    /// Share of the window width given to the left files panel.
+    pub files_ratio: f32,
+    /// Share of the remaining workspace width given to the PDF preview.
+    pub pdf_ratio: f32,
 }
 
 impl Default for Config {
@@ -51,7 +68,7 @@ impl Default for Config {
         Self {
             last_project: None,
             recent: Vec::new(),
-            dark: true,
+            dark: system_dark_mode(),
             font_size: 14.0,
             check_updates: true,
             live_preview: true,
@@ -60,7 +77,24 @@ impl Default for Config {
             relay: String::new(),
             spelling: Language::Auto,
             language: String::new(),
+            workspace: None,
+            recent_workspaces: Vec::new(),
+            window_size: None,
+            maximized: false,
+            files_ratio: DEFAULT_FILES_RATIO,
+            pdf_ratio: DEFAULT_PDF_RATIO,
         }
+    }
+}
+
+fn system_dark_mode() -> bool {
+    if cfg!(target_os = "macos") {
+        crate::compile::quiet_command(Path::new("defaults"))
+            .args(["read", "-g", "AppleInterfaceStyle"])
+            .output()
+            .is_ok_and(|o| o.status.success() && String::from_utf8_lossy(&o.stdout).trim().eq_ignore_ascii_case("Dark"))
+    } else {
+        true
     }
 }
 
@@ -72,10 +106,30 @@ const NAME: &str = "name=";
 const RELAY: &str = "relay=";
 const SPELLING: &str = "spelling=";
 const LANGUAGE: &str = "language=";
+const WORKSPACE: &str = "workspace=";
+const RECENT_WORKSPACES: &str = "recent-workspaces=";
+const WINDOW_SIZE: &str = "window=";
+const WINDOW_MAXIMIZED: &str = "window-maximized";
+const FILES_RATIO: &str = "files-ratio=";
+const PDF_RATIO: &str = "pdf-ratio=";
+
+fn parse_window_size(value: &str) -> Option<(f32, f32)> {
+    let (w, h) = value.trim().split_once('x')?;
+    let (w, h) = (w.trim().parse::<f32>().ok()?, h.trim().parse::<f32>().ok()?);
+    (w.is_finite() && h.is_finite() && w >= 600.0 && h >= 400.0).then(|| (w.clamp(960.0, 16000.0), h.clamp(560.0, 16000.0)))
+}
 
 pub fn config_path() -> Option<PathBuf> {
     if cfg!(windows) {
         std::env::var_os("APPDATA").map(|d| PathBuf::from(d).join("rustyteX").join("config.txt"))
+    } else if cfg!(target_os = "macos") {
+        let home = PathBuf::from(std::env::var_os("HOME")?);
+        let xdg = home.join(".config/rustytex/config.txt");
+        if xdg.is_file() {
+            Some(xdg)
+        } else {
+            Some(home.join("Library/Application Support/rustyteX/config.txt"))
+        }
     } else {
         let base = std::env::var_os("XDG_CONFIG_HOME")
             .map(PathBuf::from)
@@ -84,14 +138,8 @@ pub fn config_path() -> Option<PathBuf> {
     }
 }
 
-pub fn load_config() -> Config {
+pub fn parse_config(text: &str) -> Config {
     let mut cfg = Config::default();
-    let Some(path) = config_path() else {
-        return cfg;
-    };
-    let Ok(text) = fs::read_to_string(path) else {
-        return cfg;
-    };
     let mut lines = text.lines();
     if let Some(v) = lines.next() {
         cfg.dark = v.trim() != "0";
@@ -104,10 +152,21 @@ pub fn load_config() -> Config {
     cfg.check_updates = !text.lines().any(|l| l.trim() == NO_UPDATES);
     cfg.live_preview = !text.lines().any(|l| l.trim() == NO_LIVE_PREVIEW);
     cfg.visual = text.lines().any(|l| l.trim() == VISUAL);
+    cfg.maximized = text.lines().any(|l| l.trim() == WINDOW_MAXIMIZED);
     let setting = |name: &str| text.lines().find_map(|l| l.strip_prefix(name)).unwrap_or("").trim().to_owned();
     cfg.name = setting(NAME);
     cfg.relay = setting(RELAY);
     cfg.language = setting(LANGUAGE);
+    let workspace = setting(WORKSPACE);
+    cfg.workspace = (!workspace.is_empty()).then(|| PathBuf::from(workspace));
+    cfg.recent_workspaces = setting(RECENT_WORKSPACES).split('|').map(str::trim).filter(|s| !s.is_empty()).map(PathBuf::from).collect();
+    cfg.window_size = text.lines().find_map(|l| parse_window_size(l.trim().strip_prefix(WINDOW_SIZE)?));
+    if let Some(r) = text.lines().find_map(|l| l.trim().strip_prefix(FILES_RATIO)?.parse::<f32>().ok()).filter(|r| r.is_finite()) {
+        cfg.files_ratio = r.clamp(0.08, 0.38);
+    }
+    if let Some(r) = text.lines().find_map(|l| l.trim().strip_prefix(PDF_RATIO)?.parse::<f32>().ok()).filter(|r| r.is_finite()) {
+        cfg.pdf_ratio = r.clamp(0.20, 0.78);
+    }
     let language = text.lines().find_map(|l| Language::from_code(l.trim().strip_prefix(SPELLING)?));
     cfg.spelling = language.unwrap_or(cfg.spelling);
     let mut projs: Vec<PathBuf> = lines
@@ -118,10 +177,16 @@ pub fn load_config() -> Config {
                 && *l != NO_UPDATES
                 && *l != NO_LIVE_PREVIEW
                 && *l != VISUAL
+                && *l != WINDOW_MAXIMIZED
                 && !l.starts_with(NAME)
                 && !l.starts_with(RELAY)
                 && !l.starts_with(SPELLING)
                 && !l.starts_with(LANGUAGE)
+                && !l.starts_with(WORKSPACE)
+                && !l.starts_with(RECENT_WORKSPACES)
+                && !l.starts_with(WINDOW_SIZE)
+                && !l.starts_with(FILES_RATIO)
+                && !l.starts_with(PDF_RATIO)
         })
         .map(PathBuf::from)
         .collect();
@@ -131,17 +196,17 @@ pub fn load_config() -> Config {
     cfg
 }
 
-pub fn save_config(cfg: &Config) {
-    // Tests must not change the settings of the person running them.
-    if cfg!(test) {
-        return;
-    }
+pub fn load_config() -> Config {
     let Some(path) = config_path() else {
-        return;
+        return Config::default();
     };
-    if let Some(parent) = path.parent() {
-        let _ = fs::create_dir_all(parent);
-    }
+    let Ok(text) = fs::read_to_string(path) else {
+        return Config::default();
+    };
+    parse_config(&text)
+}
+
+pub fn format_config(cfg: &Config) -> String {
     let mut out = String::new();
     out.push_str(if cfg.dark { "1" } else { "0" });
     out.push('\n');
@@ -185,6 +250,52 @@ pub fn save_config(cfg: &Config) {
     if !cfg.language.is_empty() {
         out.push_str(&format!("{LANGUAGE}{}\n", cfg.language));
     }
+    if let Some(ws) = &cfg.workspace {
+        let text = ws.to_string_lossy().replace(['\r', '\n'], "");
+        if !text.is_empty() {
+            out.push_str(&format!("{WORKSPACE}{text}\n"));
+        }
+    }
+    if !cfg.recent_workspaces.is_empty() {
+        let list: Vec<String> = cfg
+            .recent_workspaces
+            .iter()
+            .map(|p| p.to_string_lossy().replace(['\r', '\n', '|'], ""))
+            .filter(|s| !s.is_empty())
+            .take(6)
+            .collect();
+        if !list.is_empty() {
+            out.push_str(&format!("{RECENT_WORKSPACES}{}\n", list.join("|")));
+        }
+    }
+    if let Some((w, h)) = cfg.window_size {
+        out.push_str(&format!("{WINDOW_SIZE}{:.0}x{:.0}\n", w, h));
+    }
+    if cfg.maximized {
+        out.push_str(WINDOW_MAXIMIZED);
+        out.push('\n');
+    }
+    if (cfg.files_ratio - DEFAULT_FILES_RATIO).abs() > 0.001 {
+        out.push_str(&format!("{FILES_RATIO}{:.4}\n", cfg.files_ratio.clamp(0.08, 0.38)));
+    }
+    if (cfg.pdf_ratio - DEFAULT_PDF_RATIO).abs() > 0.001 {
+        out.push_str(&format!("{PDF_RATIO}{:.4}\n", cfg.pdf_ratio.clamp(0.20, 0.78)));
+    }
+    out
+}
+
+pub fn save_config(cfg: &Config) {
+    // Tests must not change the settings of the person running them.
+    if cfg!(test) {
+        return;
+    }
+    let Some(path) = config_path() else {
+        return;
+    };
+    if let Some(parent) = path.parent() {
+        let _ = fs::create_dir_all(parent);
+    }
+    let out = format_config(cfg);
     let _ = crate::store::write(&path, out.as_bytes());
 }
 
@@ -194,6 +305,55 @@ pub fn default_workspace() -> PathBuf {
     let usual = home.as_ref().map(|home| home.join("Documents"));
     let folder = documents_folder(home.as_deref()).into_iter().chain(usual).find(|folder| folder.is_dir());
     folder.or(home).unwrap_or_else(std::env::temp_dir).join("rustyteX")
+}
+
+/// The active workspace: the user's remembered parent folder, or `default_workspace()`.
+pub fn active_workspace(cfg: &Config) -> PathBuf {
+    cfg.workspace.as_ref().filter(|p| !p.as_os_str().is_empty()).cloned().unwrap_or_else(default_workspace)
+}
+
+/// Records `dir` as the active default parent folder and places it at the top of `recent_workspaces`.
+pub fn remember_workspace(cfg: &mut Config, dir: &Path) {
+    if dir.as_os_str().is_empty() {
+        return;
+    }
+    cfg.workspace = Some(dir.to_path_buf());
+    cfg.recent_workspaces.retain(|p| p != dir);
+    cfg.recent_workspaces.insert(0, dir.to_path_buf());
+    cfg.recent_workspaces.truncate(6);
+    save_config(cfg);
+}
+
+/// The user's Downloads folder, falling back to `default_workspace()`.
+pub fn downloads_folder() -> PathBuf {
+    let home = std::env::var_os(if cfg!(windows) { "USERPROFILE" } else { "HOME" }).map(PathBuf::from);
+    if let Some(h) = &home {
+        for name in ["Downloads", "Téléchargements"] {
+            let p = h.join(name);
+            if p.is_dir() {
+                return p;
+            }
+        }
+    }
+    home.unwrap_or_else(default_workspace)
+}
+
+/// Whether `path` exists as a directory and contains no entries.
+pub fn folder_is_empty(path: &Path) -> bool {
+    path.is_dir() && fs::read_dir(path).is_ok_and(|mut d| d.next().is_none())
+}
+
+/// Finds the first `<name>-2`, `<name>-3`, ... that does not exist or is an empty folder.
+pub fn suggested_unique_name(parent: &Path, name: &str) -> String {
+    let base = name.trim();
+    for n in 2.. {
+        let candidate = format!("{base}-{n}");
+        let path = parent.join(&candidate);
+        if !path.exists() || folder_is_empty(&path) {
+            return candidate;
+        }
+    }
+    format!("{base}-2")
 }
 
 /// The folder for documents may be on another disk or, very often, inside OneDrive.
@@ -292,6 +452,7 @@ pub fn is_device(name: &str) -> bool {
     numbered || ["con", "prn", "aux", "nul"].contains(&stem.as_str())
 }
 
+#[cfg(test)]
 pub fn create_project(parent: &Path, name: &str, template: &Template) -> Result<PathBuf, String> {
     let name = sanitize_project_name(name)?;
     let dir = parent.join(&name);
@@ -334,17 +495,21 @@ pub fn is_picture(name: &str) -> bool {
 
 pub fn is_text(name: &str) -> bool {
     let ext = Path::new(name).extension().and_then(|e| e.to_str()).unwrap_or("").to_ascii_lowercase();
-    matches!(ext.as_str(), "tex" | "bib" | "sty" | "cls" | "def" | "cfg" | "clo" | "fd" | "ldf" | "bst" | "txt" | "md")
+    matches!(ext.as_str(), "tex" | "typ" | "bib" | "sty" | "cls" | "def" | "cfg" | "clo" | "fd" | "ldf" | "bst" | "txt" | "md")
 }
 
 /// Files in which the app looks for headings, labels, sources and commands.
 pub fn is_source(name: &str) -> bool {
     let ext = Path::new(name).extension().and_then(|e| e.to_str()).unwrap_or("").to_ascii_lowercase();
-    matches!(ext.as_str(), "tex" | "bib" | "sty" | "cls" | "def")
+    matches!(ext.as_str(), "tex" | "typ" | "bib" | "sty" | "cls" | "def")
 }
 
 pub fn is_tex(name: &str) -> bool {
     Path::new(name).extension().and_then(|e| e.to_str()).is_some_and(|e| e.eq_ignore_ascii_case("tex"))
+}
+
+pub fn is_typst(name: &str) -> bool {
+    Path::new(name).extension().and_then(|e| e.to_str()).is_some_and(|e| e.eq_ignore_ascii_case("typ"))
 }
 
 /// Larger files are not looked at.
@@ -579,5 +744,39 @@ mod tests {
         recent_add(&mut recent, Path::new("/tmp"));
         recent_add(&mut recent, Path::new("/tmp"));
         assert_eq!(recent.len(), 1);
+    }
+
+    #[test]
+    fn config_roundtrips_window_and_panel_ratios_without_polluting_recent() {
+        let mut cfg = Config {
+            dark: false,
+            font_size: 13.0,
+            window_size: Some((1613.0, 836.0)),
+            maximized: true,
+            files_ratio: 0.16,
+            pdf_ratio: 0.42,
+            ..Default::default()
+        };
+        let parsed = parse_config(&format_config(&cfg));
+        assert!(!parsed.dark);
+        assert_eq!(parsed.font_size, 13.0);
+        assert_eq!(parsed.window_size, Some((1613.0, 836.0)));
+        assert!(parsed.maximized);
+        assert!((parsed.files_ratio - 0.16).abs() < 0.001);
+        assert!((parsed.pdf_ratio - 0.42).abs() < 0.001);
+        assert!(parsed.last_project.is_none());
+        assert!(parsed.recent.is_empty());
+
+        // Defaults omit optional ratio/window lines cleanly.
+        cfg.window_size = None;
+        cfg.maximized = false;
+        cfg.files_ratio = DEFAULT_FILES_RATIO;
+        cfg.pdf_ratio = DEFAULT_PDF_RATIO;
+        let minimal = parse_config(&format_config(&cfg));
+        assert_eq!(minimal.window_size, None);
+        assert!(!minimal.maximized);
+        assert!((minimal.files_ratio - DEFAULT_FILES_RATIO).abs() < 0.001);
+        assert!((minimal.pdf_ratio - DEFAULT_PDF_RATIO).abs() < 0.001);
+        assert!(minimal.last_project.is_none());
     }
 }

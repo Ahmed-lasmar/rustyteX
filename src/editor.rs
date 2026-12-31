@@ -1,8 +1,10 @@
 // The source editor: tabs, find and replace, completion and spelling marks.
 
 use std::ops::Range;
-use std::time::Instant;
+use std::sync::Arc;
+use std::time::{Duration, Instant};
 
+use eframe::egui::epaint::text::cursor::LayoutCursor;
 use eframe::egui::text::{CCursor, CCursorRange};
 use eframe::egui::text_edit::TextEditState;
 use eframe::egui::{
@@ -19,9 +21,9 @@ use crate::{format, latex, search, visual};
 /// Rows shown in the completion list.
 const VISIBLE_SUGGESTIONS: usize = 8;
 const SUGGESTION_HEIGHT: f32 = 25.0;
-/// Widest line of text in focus mode.
+/// Minimum reading column width in focus mode.
 const FOCUS_WIDTH: f32 = 860.0;
-/// Widest line of text in the visual editor.
+/// Minimum reading column width in the visual editor.
 const VISUAL_WIDTH: f32 = 780.0;
 
 pub struct Tab {
@@ -88,7 +90,183 @@ pub fn editor_id(file: &str) -> Id {
 }
 
 pub fn byte_at(text: &str, chars: usize) -> usize {
-    text.char_indices().nth(chars).map_or(text.len(), |(i, _)| i)
+    let bytes = text.as_bytes();
+    let mut remaining = chars;
+    let mut i = 0;
+    while i < bytes.len() {
+        let chunk = &bytes[i..bytes.len().min(i + 1024)];
+        let chunk_chars = chunk.iter().filter(|&&b| (b as i8) >= -64).count();
+        if remaining >= chunk_chars {
+            remaining -= chunk_chars;
+            i += chunk.len();
+        } else {
+            for &b in chunk {
+                if (b as i8) >= -64 {
+                    if remaining == 0 {
+                        return i;
+                    }
+                    remaining -= 1;
+                }
+                i += 1;
+            }
+            return i;
+        }
+    }
+    bytes.len()
+}
+
+/// Returns `(byte_offset, (line_1based, column_1based))` for character index `chars`.
+pub fn char_info(text: &str, chars: usize) -> (usize, (usize, usize)) {
+    let bytes = text.as_bytes();
+    let mut remaining = chars;
+    let mut line = 1usize;
+    let mut i = 0;
+    let byte_pos = 'find: {
+        while i < bytes.len() {
+            let chunk = &bytes[i..bytes.len().min(i + 1024)];
+            let chunk_chars = chunk.iter().filter(|&&b| (b as i8) >= -64).count();
+            if remaining >= chunk_chars {
+                line += chunk.iter().filter(|&&b| b == b'\n').count();
+                remaining -= chunk_chars;
+                i += chunk.len();
+            } else {
+                for &b in chunk {
+                    if (b as i8) >= -64 {
+                        if remaining == 0 {
+                            break 'find i;
+                        }
+                        remaining -= 1;
+                    }
+                    if b == b'\n' {
+                        line += 1;
+                    }
+                    i += 1;
+                }
+                break 'find i;
+            }
+        }
+        bytes.len()
+    };
+    let line_start = bytes[..byte_pos].iter().rposition(|&b| b == b'\n').map_or(0, |p| p + 1);
+    let col = 1 + bytes[line_start..byte_pos].iter().filter(|&&b| (b as i8) >= -64).count();
+    (byte_pos, (line, col))
+}
+
+fn count_lines(text: &str) -> usize {
+    if text.is_empty() {
+        0
+    } else {
+        text.as_bytes().iter().filter(|&&b| b == b'\n').count() + usize::from(!text.ends_with('\n'))
+    }
+}
+
+fn count_words(text: &str) -> usize {
+    let bytes = text.as_bytes();
+    let mut i = 0;
+    let mut in_word = false;
+    let mut words = 0;
+    while i < bytes.len() {
+        let b = bytes[i];
+        let (ws, step) = if b < 0x80 {
+            (b.is_ascii_whitespace(), 1)
+        } else {
+            let c = text[i..].chars().next().unwrap_or(' ');
+            (c.is_whitespace(), c.len_utf8())
+        };
+        if ws {
+            in_word = false;
+        } else if !in_word {
+            in_word = true;
+            words += 1;
+        }
+        i += step;
+    }
+    words
+}
+
+struct CursorCache {
+    rev: u64,
+    len: usize,
+    chars: usize,
+    byte: usize,
+    line_col: (usize, usize),
+}
+
+/// Cached per-revision buffer measurements to avoid scanning long files every frame.
+#[derive(Default)]
+pub struct TextCache {
+    cursor: Option<CursorCache>,
+    lines: Option<(u64, usize, usize)>,
+    words: Option<(u64, usize, usize)>,
+}
+
+/// Cached prefix sums over a `Galley`'s rows for O(log R) cursor and gutter lookups.
+#[derive(Default)]
+pub struct GalleyIndex {
+    pub galley: Option<Arc<Galley>>,
+    pub row_chars: Vec<usize>,
+    row_lines: Vec<usize>,
+    starts_line: Vec<bool>,
+}
+
+impl GalleyIndex {
+    pub fn update(&mut self, galley: &Arc<Galley>) {
+        if self.galley.as_ref().is_some_and(|g| Arc::ptr_eq(g, galley)) {
+            return;
+        }
+        let n = galley.rows.len();
+        self.row_chars.clear();
+        self.row_chars.reserve(n + 1);
+        self.row_lines.clear();
+        self.row_lines.reserve(n);
+        self.starts_line.clear();
+        self.starts_line.reserve(n);
+        let mut chars = 0;
+        let mut line = 1;
+        let mut starts = true;
+        for row in &galley.rows {
+            self.row_chars.push(chars);
+            self.row_lines.push(line);
+            self.starts_line.push(starts);
+            chars += usize::from(row.char_count_including_newline());
+            starts = row.ends_with_newline;
+            if starts {
+                line += 1;
+            }
+        }
+        self.row_chars.push(chars);
+        self.galley = Some(Arc::clone(galley));
+    }
+
+    pub fn layout_from_cursor(&self, galley: &Galley, cursor: CCursor) -> LayoutCursor {
+        if galley.rows.is_empty() || self.row_chars.len() != galley.rows.len() + 1 {
+            return Default::default();
+        }
+        let target = cursor.index.0;
+        let mut r = self.row_chars.partition_point(|&start| start <= target).saturating_sub(1);
+        if r >= galley.rows.len() {
+            let last = galley.rows.len() - 1;
+            return LayoutCursor { row: last, column: galley.rows[last].char_count_including_newline() };
+        }
+        if cursor.prefer_next_row {
+            return LayoutCursor { row: r, column: egui::text::CharIndex(target.saturating_sub(self.row_chars[r])) };
+        }
+        while r > 0 && self.row_chars[r] == target && !galley.rows[r - 1].ends_with_newline {
+            r -= 1;
+        }
+        let row = &galley.rows[r];
+        let col = target.saturating_sub(self.row_chars[r]);
+        if col <= row.char_count_excluding_newline().0 {
+            LayoutCursor { row: r, column: egui::text::CharIndex(col) }
+        } else {
+            let last = galley.rows.len() - 1;
+            LayoutCursor { row: last, column: galley.rows[last].char_count_including_newline() }
+        }
+    }
+
+    pub fn pos_from_cursor(&self, galley: &Galley, cursor: CCursor) -> Rect {
+        galley.pos_from_layout_cursor(&self.layout_from_cursor(galley, cursor))
+    }
 }
 
 /// Converts ordered byte ranges to character ranges in one pass.
@@ -104,20 +282,26 @@ fn to_chars(text: &str, ranges: &[Range<usize>]) -> Vec<Range<usize>> {
 }
 
 /// Misspelled words in some lines, in characters.
-fn misspelled(speller: &mut Speller, colored: &mut Cache, text: &str, latex: bool, lines: &Range<usize>) -> Vec<Range<usize>> {
+fn misspelled(
+    speller: &mut Speller,
+    colored: &mut Cache,
+    text: &str,
+    syntax: highlight::Syntax,
+    lines: &Range<usize>,
+) -> Vec<Range<usize>> {
     let part = highlight::lines(text, lines);
-    let words = speller.check(text, colored.prose(text, latex, &part));
+    let words = speller.check(text, colored.prose_syntax(text, syntax, &part));
     let words: Vec<Range<usize>> = words.iter().map(|r| r.start - part.start..r.end - part.start).collect();
     let before = text[..part.start].chars().count();
     to_chars(&text[part], &words).into_iter().map(|r| before + r.start..before + r.end).collect()
 }
 
 /// The parts of the screen covered by a range of characters.
-fn range_rects(galley: &Galley, origin: Pos2, range: &Range<usize>) -> Vec<Rect> {
+fn range_rects(galley: &Galley, index: &GalleyIndex, origin: Pos2, range: &Range<usize>) -> Vec<Rect> {
     // A word at the start of a row is not at the end of the row before.
     let start = CCursor { prefer_next_row: true, ..CCursor::new(range.start) };
-    let start = galley.pos_from_cursor(start).translate(origin.to_vec2());
-    let end = galley.pos_from_cursor(CCursor::new(range.end)).translate(origin.to_vec2());
+    let start = index.pos_from_cursor(galley, start).translate(origin.to_vec2());
+    let end = index.pos_from_cursor(galley, CCursor::new(range.end)).translate(origin.to_vec2());
     if start.top() == end.top() {
         return vec![Rect::from_min_max(start.left_top(), end.right_bottom())];
     }
@@ -129,6 +313,53 @@ fn range_rects(galley: &Galley, origin: Pos2, range: &Range<usize>) -> Vec<Rect>
 }
 
 impl App {
+    pub fn char_info_cached(&mut self, chars: usize) -> (usize, (usize, usize)) {
+        let text = self.project.as_ref().map_or("", |p| p.buffer.as_str());
+        if let Some(c) = &self.text_cache.cursor {
+            if c.rev == self.revision && c.len == text.len() && c.chars == chars && c.byte <= text.len() && text.is_char_boundary(c.byte) {
+                return (c.byte, c.line_col);
+            }
+        }
+        let info = char_info(text, chars);
+        self.text_cache.cursor = Some(CursorCache { rev: self.revision, len: text.len(), chars, byte: info.0, line_col: info.1 });
+        info
+    }
+
+    pub fn byte_at_cached(&mut self, chars: usize) -> usize {
+        self.char_info_cached(chars).0
+    }
+
+    pub fn line_count(&mut self) -> usize {
+        let text = self.project.as_ref().map_or("", |p| p.buffer.as_str());
+        if let Some((rev, len, count)) = self.text_cache.lines {
+            if rev == self.revision && len == text.len() {
+                return count;
+            }
+        }
+        let count = count_lines(text);
+        self.text_cache.lines = Some((self.revision, text.len(), count));
+        count
+    }
+
+    pub fn word_count(&mut self, ui: &egui::Ui) -> usize {
+        let len = self.project.as_ref().map_or(0, |p| p.buffer.len());
+        if let Some((rev, cached_len, count)) = self.text_cache.words {
+            if rev == self.revision && cached_len == len {
+                return count;
+            }
+        }
+        let typing = len >= 32_768 && ui.input(|i| i.events.iter().any(|e| matches!(e, egui::Event::Text(_))));
+        if typing {
+            if let Some((_, _, count)) = self.text_cache.words {
+                ui.ctx().request_repaint_after(Duration::from_millis(140));
+                return count;
+            }
+        }
+        let text = self.project.as_ref().map_or("", |p| p.buffer.as_str());
+        let count = count_words(text);
+        self.text_cache.words = Some((self.revision, len, count));
+        count
+    }
     /// Must be called after every change to the text of the open file.
     pub fn text_changed(&mut self) {
         self.revision += 1;
@@ -650,10 +881,18 @@ impl App {
     /// Looks for suggestions at the cursor after typing.
     fn update_completion(&mut self) {
         self.completion = None;
-        let Some(project) = self.project.as_ref() else {
+        let cursor = self.byte_at_cached(self.caret);
+        let Some(project) = self.project.as_mut() else {
             return;
         };
-        let cursor = byte_at(&project.buffer, self.caret);
+        if project.stale && project.buffer.len() >= 32_768 {
+            let line_start = project.buffer.as_bytes()[..cursor].iter().rposition(|&b| b == b'\n').map_or(0, |p| p + 1);
+            if project.buffer.as_bytes()[line_start..cursor].contains(&b'\\') {
+                project.update_index();
+            } else {
+                return;
+            }
+        }
         let names: Vec<String> = project.items.iter().filter(|i| !i.is_dir).map(|i| i.rel.clone()).collect();
         if let Some((start, items)) = latex::complete(&project.buffer, cursor, &project.index, &names) {
             self.completion = Some(Completion { start, items, selected: 0, since: self.completion_since, at: None });
@@ -764,7 +1003,7 @@ impl App {
             items.filter(|i| !i.is_dir && crate::project::is_picture(&i.rel) && folder(&i.rel) == here).map(|i| i.rel.clone()).collect();
         let mut add = false;
         let bar = Frame::new().fill(p.chrome).inner_margin(egui::Margin::symmetric(12, 0));
-        egui::Panel::top("picture_bar").exact_size(38.0).frame(bar).show(ui, |ui| {
+        egui::Panel::top("picture_bar").exact_size(BAR_HEIGHT).frame(bar).show(ui, |ui| {
             ui.horizontal_centered(|ui| {
                 ui.label(semibold(&rel));
                 if let crate::math::Shown::Ready { size, .. } = &shown {
@@ -885,35 +1124,50 @@ impl App {
         self.continue_list(ui, id);
         let lower = name.to_ascii_lowercase();
         let latex = [".tex", ".sty", ".cls", ".bib", ".ltx", ".def"].iter().any(|e| lower.ends_with(e));
-        let spelled = [".tex", ".ltx", ".txt", ".md"].iter().any(|e| lower.ends_with(e));
+        let syntax = if latex {
+            highlight::Syntax::Latex
+        } else if lower.ends_with(".typ") {
+            highlight::Syntax::Typst
+        } else {
+            highlight::Syntax::Plain
+        };
+        let spelled = [".tex", ".ltx", ".txt", ".md", ".typ"].iter().any(|e| lower.ends_with(e));
         let visual = self.cfg.visual && is_tex(name);
         if visual {
             // Wait until the mouse is released, so the text does not move away under the pointer.
             if !ui.input(|i| i.pointer.any_down()) {
-                let text = self.project.as_ref().map_or("", |p| p.buffer.as_str());
                 let focused = ui.memory(|m| m.has_focus(id));
-                let selection = self.selection.as_ref().filter(|_| focused);
-                let reveal = selection.map(|s| byte_at(text, s.start)..byte_at(text, s.end));
-                self.tools.visual.reveal = reveal;
+                let selection = self.selection.clone().filter(|_| focused);
+                self.tools.visual.reveal = selection.map(|s| {
+                    let start = self.byte_at_cached(s.start);
+                    let end = if s.start == s.end { start } else { self.byte_at_cached(s.end) };
+                    start..end
+                });
             }
         }
         let folders = if visual { self.picture_folders() } else { Vec::new() };
         let darkness = self.darkness;
         let mut open_table = None;
-        let formula = self.formula_at_cursor();
+        let formula = if self.texbin.is_some() { self.formula_at_cursor() } else { None };
         let mut formula_place = None;
+        let lines_count = self.line_count();
         let Some(project) = self.project.as_mut() else {
             return;
         };
 
         let font = FontId::monospace(self.cfg.font_size);
-        let digits = project.buffer.lines().count().max(1).to_string().len().max(3);
+        let digits = lines_count.max(1).to_string().len().max(3);
         let gutter = if visual { 28.0 } else { (digits as f32 * self.cfg.font_size * 0.6 + 30.0).min(120.0) };
         // In focus mode the text sits in a column in the middle.
         let focus = ui.ctx().animate_bool_responsive(Id::unique("focus_width"), self.focus);
         let focus = if visual { 1.0 } else { focus };
-        let widest = if visual { VISUAL_WIDTH } else { FOCUS_WIDTH };
-        let side = ((ui.available_width() - widest).max(0.0) / 2.0) * focus;
+        let avail = ui.available_width();
+        let widest = if visual {
+            (avail * 0.76).clamp(VISUAL_WIDTH, (self.cfg.font_size * 66.0).max(960.0))
+        } else {
+            (avail * 0.62).clamp(FOCUS_WIDTH, (self.cfg.font_size * 78.0).max(1120.0))
+        };
+        let side = ((avail - widest).max(0.0) / 2.0) * focus;
         let goto = self.goto.take();
         let mut changed = std::mem::take(&mut self.suggest_now);
         let mut typed = changed;
@@ -939,7 +1193,7 @@ impl App {
                     let job = tools.visual_layout(ui.ctx(), text.as_str(), &setting, darkness);
                     return ui.fonts_mut(|fonts| fonts.layout_job(job));
                 }
-                let job = tools.colored.layout(text.as_str(), latex, font.clone(), p, width);
+                let job = tools.colored.layout_syntax(text.as_str(), syntax, font.clone(), p, width);
                 ui.fonts_mut(|fonts| fonts.layout_job(job))
             };
             let output = ui
@@ -974,10 +1228,11 @@ impl App {
             }
             let galley = &output.galley;
             let origin = output.galley_pos;
+            self.galley_index.update(galley);
 
             let mut active_y = None;
             if let Some(range) = output.cursor_range {
-                let caret = galley.pos_from_cursor(range.primary).translate(origin.to_vec2());
+                let caret = self.galley_index.pos_from_cursor(galley, range.primary).translate(origin.to_vec2());
                 active_y = Some(caret.center().y);
                 if range.is_empty() && !visual {
                     let band = Rect::from_x_y_ranges(area.x_range(), caret.y_range());
@@ -994,52 +1249,56 @@ impl App {
 
             // Line numbers, only for the rows in view.
             let clip = ui.clip_rect();
-            let mut number = 1;
-            let mut starts_line = true;
-            let mut chars = 0;
             let mut visible: Option<Range<usize>> = None;
             let mut first_line = None;
             let mut last_line = 1;
             let mut caret_line = None;
-            for row in &galley.rows {
+            let first_row = galley.rows.partition_point(|row| origin.y + row.pos.y + row.row.size.y < clip.top());
+            let end_row = galley.rows.partition_point(|row| origin.y + row.pos.y <= clip.bottom());
+            for r in first_row..end_row {
+                let row = &galley.rows[r];
                 let y = origin.y + row.pos.y;
                 let height = row.row.size.y;
-                let count = row.char_count_including_newline();
-                let count: usize = count.into();
-                if y + height >= clip.top() && y <= clip.bottom() {
-                    let current = active_y.is_some_and(|a| a >= y && a <= y + height);
-                    if starts_line && !visual {
-                        let color = if current { p.text } else { p.faint };
-                        let at = pos2(area.left() + gutter - 16.0, y + height / 2.0);
-                        let size = FontId::monospace(self.cfg.font_size - 1.5);
-                        ui.painter().text(at, Align2::RIGHT_CENTER, number, size, color);
-                    }
-                    if current {
-                        caret_line = Some(number);
-                    }
-                    first_line.get_or_insert(number);
-                    last_line = number;
-                    let from = visible.as_ref().map_or(chars, |v| v.start);
-                    visible = Some(from..chars + count);
+                let number = self.galley_index.row_lines[r];
+                let starts_line = self.galley_index.starts_line[r];
+                let chars = self.galley_index.row_chars[r];
+                let next_chars = self.galley_index.row_chars[r + 1];
+                let current = active_y.is_some_and(|a| a >= y && a <= y + height);
+                if starts_line && !visual {
+                    let color = if current { p.text } else { p.faint };
+                    let at = pos2(area.left() + gutter - 16.0, y + height / 2.0);
+                    let size = FontId::monospace(self.cfg.font_size - 1.5);
+                    ui.painter().text(at, Align2::RIGHT_CENTER, number, size, color);
                 }
-                chars += count;
-                starts_line = row.ends_with_newline;
-                if starts_line {
-                    number += 1;
+                if current {
+                    caret_line = Some(number);
                 }
+                first_line.get_or_insert(number);
+                last_line = number;
+                let from = visible.as_ref().map_or(chars, |v| v.start);
+                visible = Some(from..next_chars);
             }
             self.reading_line = caret_line.or(first_line).unwrap_or(1);
-            let lines = first_line.unwrap_or(1) - 1..last_line;
-            let checked = self.spelled_for.as_ref().is_some_and(|(revision, checked)| *revision == self.revision && *checked == lines);
-            if !checked && !typed {
-                let text = &project.buffer;
-                self.misspelled =
-                    if spelled { misspelled(&mut self.speller, &mut self.tools.colored, text, latex, &lines) } else { Vec::new() };
-                self.spelled_for = Some((self.revision, lines.clone()));
-            }
-            if !visual && !self.tools.colored.show(lines) {
-                // After a jump to another part of the file.
-                ui.ctx().request_discard("colors");
+            if let Some(first) = first_line {
+                let lines = first - 1..last_line;
+                let checked = self.spelled_for.as_ref().is_some_and(|(revision, checked)| *revision == self.revision && *checked == lines);
+                if !checked && !typed {
+                    let text = &project.buffer;
+                    self.misspelled =
+                        if spelled { misspelled(&mut self.speller, &mut self.tools.colored, text, syntax, &lines) } else { Vec::new() };
+                    self.spelled_for = Some((self.revision, lines.clone()));
+                }
+                if visual {
+                    if !self.tools.visual.show(lines) {
+                        ui.ctx().request_discard("visual");
+                        ui.ctx().request_repaint();
+                    }
+                } else if !self.tools.colored.show(lines) {
+                    // After a jump to another part of the file.
+                    ui.ctx().request_discard("colors");
+                    ui.ctx().request_repaint();
+                }
+            } else if !galley.rows.is_empty() {
                 ui.ctx().request_repaint();
             }
 
@@ -1050,7 +1309,7 @@ impl App {
                 for (i, m) in self.find.matches.iter().enumerate().filter(|(_, m)| in_view(m)) {
                     let current = i == self.find.current;
                     let color = ACCENT.gamma_multiply(if current { 0.65 } else { 0.28 });
-                    for rect in range_rects(galley, origin, m) {
+                    for rect in range_rects(galley, &self.galley_index, origin, m) {
                         shapes.push(egui::epaint::RectShape::filled(rect.expand(1.0), 2.0, color).into());
                     }
                 }
@@ -1060,7 +1319,7 @@ impl App {
                     if word.end == self.caret && response.has_focus() {
                         continue;
                     }
-                    for rect in range_rects(galley, origin, word) {
+                    for rect in range_rects(galley, &self.galley_index, origin, word) {
                         // Hidden by the visual editor.
                         if rect.width() < 3.0 {
                             continue;
@@ -1080,13 +1339,13 @@ impl App {
                 let count = project.buffer.chars().count();
                 for (person_id, person) in share.people.iter().filter(|(_, p)| p.path == name) {
                     let range = person.range.start.min(count)..person.range.end.min(count);
-                    let caret = galley.pos_from_cursor(CCursor::new(range.end)).translate(origin.to_vec2());
-                    let selected = if range.is_empty() { Vec::new() } else { range_rects(galley, origin, &range) };
+                    let caret = self.galley_index.pos_from_cursor(galley, CCursor::new(range.end)).translate(origin.to_vec2());
+                    let selected = if range.is_empty() { Vec::new() } else { range_rects(galley, &self.galley_index, origin, &range) };
                     crate::share::paint_cursor(ui, *person_id, person, caret, &selected);
                 }
             }
             if visual {
-                let tables = visual::paint(ui, galley, origin, &self.tools.visual.placed, &setting);
+                let tables = visual::paint(ui, galley, &self.galley_index.row_chars, origin, &self.tools.visual.placed, &setting);
                 if response.clicked() {
                     let pointer = response.interact_pointer_pos();
                     open_table = tables.iter().find(|(area, _)| pointer.is_some_and(|at| area.contains(at))).map(|(_, at)| *at);
@@ -1156,7 +1415,7 @@ impl App {
                 if focus {
                     response.request_focus();
                 }
-                let rect = galley.pos_from_cursor(CCursor::new(range.start)).translate(origin.to_vec2());
+                let rect = self.galley_index.pos_from_cursor(galley, CCursor::new(range.start)).translate(origin.to_vec2());
                 ui.scroll_to_rect(rect, align);
             }
             if typed {
@@ -1164,13 +1423,13 @@ impl App {
             }
             if let Some(formula) = formula.as_ref().filter(|f| response.has_focus() && f.fits(&project.buffer)) {
                 let ends = to_chars(&project.buffer, std::slice::from_ref(&formula.range));
-                let rects = range_rects(galley, origin, &ends[0]);
+                let rects = range_rects(galley, &self.galley_index, origin, &ends[0]);
                 formula_place = Some((rects[0], rects[rects.len() - 1].bottom()));
             }
             // The list hangs under the start of the word being typed.
             if let Some(completion) = &mut self.completion {
                 let start = project.buffer.get(..completion.start).map_or(0, |t| t.chars().count());
-                let rect = galley.pos_from_cursor(CCursor::new(start)).translate(origin.to_vec2());
+                let rect = self.galley_index.pos_from_cursor(galley, CCursor::new(start)).translate(origin.to_vec2());
                 completion.at = Some(rect);
             }
         });
@@ -1199,10 +1458,7 @@ impl App {
             }
             ui.ctx().request_repaint();
         }
-        if let Some(project) = self.project.as_ref() {
-            let before = project.buffer.chars().take(self.caret);
-            self.cursor = before.fold((1, 1), |(line, column), c| if c == '\n' { (line + 1, 1) } else { (line, column + 1) });
-        }
+        self.cursor = self.char_info_cached(self.caret).1;
         if show_in_pdf {
             self.show_in_pdf(false);
         }
@@ -1213,5 +1469,54 @@ impl App {
             self.formula_preview(ui, p, &formula, place, bottom);
         }
         self.completion_list(ui, p, id);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn fast_text_counters_match_stdlib() {
+        let samples =
+            ["", "abc", "abc\n", "a\nb\n\nc", "éàü\n👩‍👩‍👧\u{a0}word\ttwo\r\nthree", &"Un \\textbf{rapport} été\u{202f}2026.\n".repeat(120)];
+        for text in samples {
+            assert_eq!(count_lines(text), text.lines().count(), "{text:?}");
+            assert_eq!(count_words(text), text.split_whitespace().count(), "{text:?}");
+            let total = text.chars().count();
+            for chars in (0..=total + 2).step_by(if total > 200 { 17 } else { 1 }) {
+                let expected_byte = text.char_indices().nth(chars).map_or(text.len(), |(i, _)| i);
+                let expected_pos =
+                    text.chars().take(chars).fold((1, 1), |(line, col), c| if c == '\n' { (line + 1, 1) } else { (line, col + 1) });
+                assert_eq!(byte_at(text, chars), expected_byte, "byte_at({chars})");
+                assert_eq!(char_info(text, chars), (expected_byte, expected_pos), "char_info({chars})");
+            }
+        }
+    }
+
+    #[test]
+    fn galley_index_matches_galley_layout_from_cursor() {
+        let text = "Short line\n\nA longer paragraph with café and 👩‍👩‍👧 that wraps over several rows when narrow.\nEnd";
+        let ctx = egui::Context::default();
+        let mut galley = None;
+        let _ = ctx.run_ui(Default::default(), |ui| {
+            let mut job = egui::text::LayoutJob::simple(text.to_owned(), FontId::proportional(14.0), Color32::WHITE, 160.0);
+            job.wrap.max_width = 160.0;
+            galley = Some(ui.fonts_mut(|f| f.layout_job(job)));
+        });
+        let galley = galley.unwrap();
+        let mut index = GalleyIndex::default();
+        index.update(&galley);
+        let total = text.chars().count();
+        for i in 0..=total {
+            for prefer_next_row in [false, true] {
+                let cursor = CCursor { index: egui::text::CharIndex(i), prefer_next_row };
+                assert_eq!(
+                    index.layout_from_cursor(&galley, cursor),
+                    galley.layout_from_cursor(cursor),
+                    "cursor {i}, prefer_next_row={prefer_next_row}"
+                );
+            }
+        }
     }
 }

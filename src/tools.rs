@@ -18,7 +18,7 @@ use crate::table::{self, Table};
 use crate::theme::{icon, icon_button, icon_font, primary_button, symbol_font, Palette, ACCENT};
 use crate::view::menu_item;
 
-const TOOLBAR_HEIGHT: f32 = 36.0;
+const TOOLBAR_HEIGHT: f32 = 34.0;
 const BUTTON: f32 = 26.0;
 const GROUP_GAP: f32 = 8.0;
 const SYMBOL_CELL: f32 = 34.0;
@@ -72,9 +72,10 @@ pub struct Tools {
     pub formulas: Formulas,
     pub images: visual::Images,
     pub visual: VisualCache,
-    /// Formulas in the open file, and the revision they were found in.
-    found: Vec<math::Formula>,
+    /// Revision that `math::preamble` was checked for.
     found_for: Option<u64>,
+    /// Cached `(revision, text_len, caret, formula)` for the formula under the cursor.
+    formula_cursor: Option<(u64, usize, usize, Option<math::Formula>)>,
     /// The last picture of the formula that starts at a position, shown until the next is ready.
     last: Option<(usize, egui::TextureHandle, egui::Vec2)>,
 }
@@ -96,10 +97,22 @@ pub struct VisualCache {
     pub reveal: Option<Range<usize>>,
     /// Changes when formulas or images are ready.
     pub generation: u64,
+    visible: Range<usize>,
+    shown: Range<usize>,
+    shown_all: bool,
+    sensitive: Vec<Range<usize>>,
+    prefix: Option<visual::Prefix>,
     key: Option<VisualKey>,
-    text: String,
     job: egui::text::LayoutJob,
     pub placed: Vec<visual::Placed>,
+}
+
+impl VisualCache {
+    /// Remembers which lines are visible, counted from 0. Returns whether all of them are styled.
+    pub fn show(&mut self, visible: Range<usize>) -> bool {
+        self.visible = visible;
+        self.shown_all || (self.shown.start <= self.visible.start && self.visible.end <= self.shown.end)
+    }
 }
 
 impl Tools {
@@ -109,14 +122,62 @@ impl Tools {
         let numbers = [setting.width, setting.font_size, darkness].map(f32::to_bits);
         let (reveal, folders) = (cache.reveal.clone(), setting.folders.clone());
         let key = VisualKey { generation: cache.generation, reveal, numbers, folders, files: setting.files };
-        if cache.key.as_ref() != Some(&key) || cache.text != text {
-            if cache.key.as_ref().is_some_and(|last| last.files != key.files) {
-                self.images.look_again();
-            }
-            (cache.job, cache.placed) = visual::layout(ctx, text, key.reveal.clone(), setting, &mut self.formulas, &mut self.images);
-            cache.key = Some(key);
-            cache.text = text.to_owned();
+        let near = cache.visible.start.saturating_sub(visual::AROUND / 4)..cache.visible.end + visual::AROUND / 4;
+        let enough = cache.shown_all || (!cache.shown.is_empty() && cache.shown.start <= near.start && cache.shown.end >= near.end);
+        let same_text = cache.job.text == text;
+        if !same_text {
+            cache.shown_all = false;
         }
+        if same_text && enough {
+            if let Some(last) = &cache.key {
+                let same_env = last.generation == key.generation
+                    && last.numbers == key.numbers
+                    && last.folders == key.folders
+                    && last.files == key.files;
+                let same_reveal = last.reveal == key.reveal
+                    || (!visual::touches_any(&cache.sensitive, last.reveal.as_ref())
+                        && !visual::touches_any(&cache.sensitive, key.reveal.as_ref()));
+                if same_env && same_reveal {
+                    cache.key = Some(key);
+                    return cache.job.clone();
+                }
+            }
+        }
+        if !enough || (!same_text && cache.shown.is_empty()) {
+            cache.shown = cache.visible.start.saturating_sub(visual::AROUND)..cache.visible.end + visual::AROUND;
+        }
+        if cache.key.as_ref().is_some_and(|last| last.files != key.files) {
+            self.images.look_again();
+        }
+        let reusable_prefix = cache
+            .prefix
+            .as_ref()
+            .filter(|pref| {
+                pref.line_start == cache.shown.start && {
+                    let check = pref.window_start.saturating_add(48);
+                    cache.job.text.len() >= check && text.len() >= check && cache.job.text.as_bytes()[..check] == text.as_bytes()[..check]
+                }
+            })
+            .cloned();
+        if !same_text {
+            cache.job.text.clear();
+            cache.job.text.push_str(text);
+        }
+        let (sensitive, whole, prefix) = visual::layout_window_into(
+            ctx,
+            &mut cache.job,
+            &mut cache.placed,
+            key.reveal.clone(),
+            Some(cache.shown.clone()),
+            reusable_prefix.as_ref(),
+            setting,
+            &mut self.formulas,
+            &mut self.images,
+        );
+        cache.sensitive = sensitive;
+        cache.shown_all = whole;
+        cache.prefix = prefix;
+        cache.key = Some(key);
         cache.job.clone()
     }
 
@@ -409,8 +470,9 @@ impl App {
         egui::Panel::top("toolbar").exact_size(TOOLBAR_HEIGHT).frame(frame).show_collapsible(ui, &mut shown, |ui| {
             ui.spacing_mut().item_spacing.x = 0.0;
             ui.horizontal_centered(|ui| {
+                let caret_byte = self.byte_at_cached(self.caret);
                 let text = self.project.as_ref().map_or("", |p| p.buffer.as_str());
-                let current = format::heading_at(text, byte_at(text, self.caret));
+                let current = format::heading_at(text, caret_byte);
                 let name = format::HEADINGS.iter().find(|(_, c)| *c == current).map_or("", |(name, _)| lang::text(name));
                 ui.scope(|ui| {
                     let w = &mut ui.visuals_mut().widgets;
@@ -584,7 +646,7 @@ impl App {
         if let Some(symbol) = chosen {
             let at = self.insertion_point();
             let text = self.project.as_ref().map_or("", |p| p.buffer.as_str());
-            let inside = math::formulas(text).iter().any(|f| f.body.start <= at.start && at.end <= f.body.end);
+            let inside = math::formula_at(text, at.start).is_some_and(|f| at.end <= f.body.end);
             self.apply(format::symbol(at, symbol.command, inside), if symbol.ams { &["amssymb"] } else { &[] });
         }
     }
@@ -602,8 +664,6 @@ impl App {
         let Some(project) = self.project.as_ref() else {
             return;
         };
-        let tex = project.active.as_deref().is_some_and(is_tex);
-        self.tools.found = if tex { math::formulas(&project.buffer) } else { Vec::new() };
         let document = project.document();
         let preamble = if document == project.active {
             math::preamble(&project.buffer)
@@ -617,11 +677,18 @@ impl App {
     }
 
     /// The formula with the cursor in it.
-    pub fn formula_at_cursor(&self) -> Option<math::Formula> {
-        let text = &self.project.as_ref()?.buffer;
-        let at = byte_at(text, self.caret);
-        let inside = |f: &&math::Formula| f.body.start <= at && at <= f.body.end && f.range.end <= text.len();
-        self.tools.found.iter().find(inside).cloned()
+    pub fn formula_at_cursor(&mut self) -> Option<math::Formula> {
+        let len = self.project.as_ref().map_or(0, |p| p.buffer.len());
+        if let Some((rev, cached_len, caret, cached)) = &self.tools.formula_cursor {
+            if *rev == self.revision && *cached_len == len && *caret == self.caret {
+                return cached.clone();
+            }
+        }
+        let tex = self.can_format();
+        let at = if tex { self.byte_at_cached(self.caret) } else { 0 };
+        let found = self.project.as_ref().filter(|_| tex).and_then(|p| math::formula_at(&p.buffer, at));
+        self.tools.formula_cursor = Some((self.revision, len, self.caret, found.clone()));
+        found
     }
 
     /// Shows a picture of the formula being written, above it if there is room.

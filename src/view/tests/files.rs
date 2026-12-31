@@ -333,6 +333,74 @@ fn project_is_committed_and_conflicts_are_reloaded() {
 }
 
 #[test]
+fn gitlab_clone_connect_and_sync_ui() {
+    // Like the other Git tests, this needs the git program.
+    if !crate::git::installed() {
+        return;
+    }
+    let cfg = Config { check_updates: false, live_preview: false, spelling: Language::Off, ..Default::default() };
+    let app = App::new(&egui::Context::default(), cfg, None);
+    let mut ready = false;
+    let mut ui = Harness::builder().with_size(vec2(1300.0, 800.0)).with_step_dt(1.0 / 60.0).build_ui_state(
+        move |ui, app: &mut App| {
+            if !ready {
+                theme::install_fonts(ui.ctx());
+                theme::apply(ui.ctx(), 1.0);
+                ready = true;
+                return;
+            }
+            app.update(ui);
+        },
+        app,
+    );
+    ui.run_steps(5);
+    ui.get_by_role_and_label(Role::Button, "Clone Git repository").click();
+    ui.run_steps(5);
+    assert!(ui.query_by_role_and_label(Role::Label, "Clone Git repository").is_some());
+    ui.get_by_role_and_label(Role::TextInput, "Repository URL").focus();
+    ui.run_steps(2);
+    ui.event(Event::Text("https://gitlab.com/my-group".into()));
+    ui.run_steps(2);
+    ui.get_by_role_and_label(Role::TextInput, "Folder name").focus();
+    ui.run_steps(2);
+    ui.event(Event::Text("my-group".into()));
+    ui.run_steps(2);
+    ui.get_by_role_and_label(Role::Button, "Clone").click();
+    ui.run_steps(3);
+    assert!(ui.query_by_label("Enter an address such as https://gitlab.com/name/project").is_some());
+    ui.get_by_label("Cancel").click();
+    ui.run_steps(3);
+
+    // Connect form switches cleanly between GitHub and GitLab.
+    let (dir, mut ui) = open_document("gitlab-connect", "world");
+    let git = |args: &[&str]| std::process::Command::new("git").args(args).current_dir(&dir).output();
+    ui.state_mut().look_at_git();
+    ui.run_steps(3);
+    ui.get_by_label("Sync with GitHub").click();
+    ui.run_steps(5);
+    ui.get_by_label("GitLab").click();
+    ui.run_steps(3);
+    assert!(ui.query_by_label("gitlab.com/projects/new").is_some());
+    assert!(ui.query_by_label("Keep this project on GitLab to have a backup and to work on it with others.").is_some());
+    ui.get_all_by_label("Close").next().unwrap().click();
+    ui.run_steps(3);
+
+    // A repository with a GitLab origin switches the top bar and sync dialog to GitLab.
+    git(&["init", "-b", "main"]).unwrap();
+    git(&["config", "user.name", "Test"]).unwrap();
+    git(&["config", "user.email", "test@example.com"]).unwrap();
+    git(&["remote", "add", "origin", "https://gitlab.example.edu/group/paper.git"]).unwrap();
+    git(&["add", "."]).unwrap();
+    git(&["commit", "-m", "First"]).unwrap();
+    ui.state_mut().look_at_git();
+    ui.run_steps(3);
+    ui.get_by_label("GitLab: everything is saved").click();
+    ui.run_steps(5);
+    assert!(ui.query_by_label("This branch is not on GitLab yet.").is_some());
+    let _ = fs::remove_dir_all(dir);
+}
+
+#[test]
 fn text_is_kept_when_saving_fails() {
     let (dir, mut ui) = open_document("fail", "world");
     assert!(ui.state_mut().save_active());
