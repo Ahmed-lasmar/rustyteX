@@ -1,5 +1,13 @@
 # Changelog
 
+## 3.1.5
+
+### macOS with TeX included
+
+- The Mac app now contains TeX, as on Windows and Linux: there is no need to install MacTeX
+- Jumping between the code and the PDF also works for folders that are reached through a link
+- On a Mac, fonts of TeX are chosen by their file names, and Biber needs a very new macOS
+
 ## 3.1.4
 
 ### Changes from the community

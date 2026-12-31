@@ -23,11 +23,11 @@ One click, no account. Pick your system:
 
 | Your computer | Get rustyteX | LaTeX engine |
 | :--- | :---: | :--- |
-| **Windows** 10 and 11 | [![Download for Windows](https://img.shields.io/badge/Download-Windows-0078d4?style=for-the-badge)](https://github.com/mouradbenabdallah/rustyteX/releases/download/v3.1.4/rustyteX-3.1.4-windows-x64-setup.exe) | Included |
-| **Ubuntu**, Debian, Linux Mint | [![Download for Ubuntu](https://img.shields.io/badge/Download-Ubuntu-e95420?style=for-the-badge&logo=ubuntu&logoColor=white)](https://github.com/mouradbenabdallah/rustyteX/releases/download/v3.1.4/rustytex_3.1.4_amd64.deb) | Included |
-| **Arch** | [![Download for Arch](https://img.shields.io/badge/Download-Arch-1793d1?style=for-the-badge&logo=archlinux&logoColor=white)](https://github.com/mouradbenabdallah/rustyteX/releases/download/v3.1.4/rustytex-bin-3.1.4-1-x86_64.pkg.tar.zst) | Included |
-| **Fedora** | [![Download for Fedora](https://img.shields.io/badge/Download-Fedora-51a2da?style=for-the-badge&logo=fedora&logoColor=white)](https://github.com/mouradbenabdallah/rustyteX/releases/download/v3.1.4/rustytex-3.1.4-1.x86_64.rpm) | Installed with it |
-| **macOS** (experimental), Apple Silicon | [![Download for macOS](https://img.shields.io/badge/Download-macOS-000000?style=for-the-badge&logo=apple&logoColor=white)](https://github.com/mouradbenabdallah/rustyteX/releases/download/v3.1.4/rustyteX-3.1.4-macos.dmg) | [Install MacTeX first](#macos-experimental) |
+| **Windows** 10 and 11 | [![Download for Windows](https://img.shields.io/badge/Download-Windows-0078d4?style=for-the-badge)](https://github.com/mouradbenabdallah/rustyteX/releases/download/v3.1.5/rustyteX-3.1.5-windows-x64-setup.exe) | Included |
+| **Ubuntu**, Debian, Linux Mint | [![Download for Ubuntu](https://img.shields.io/badge/Download-Ubuntu-e95420?style=for-the-badge&logo=ubuntu&logoColor=white)](https://github.com/mouradbenabdallah/rustyteX/releases/download/v3.1.5/rustytex_3.1.5_amd64.deb) | Included |
+| **Arch** | [![Download for Arch](https://img.shields.io/badge/Download-Arch-1793d1?style=for-the-badge&logo=archlinux&logoColor=white)](https://github.com/mouradbenabdallah/rustyteX/releases/download/v3.1.5/rustytex-bin-3.1.5-1-x86_64.pkg.tar.zst) | Included |
+| **Fedora** | [![Download for Fedora](https://img.shields.io/badge/Download-Fedora-51a2da?style=for-the-badge&logo=fedora&logoColor=white)](https://github.com/mouradbenabdallah/rustyteX/releases/download/v3.1.5/rustytex-3.1.5-1.x86_64.rpm) | Installed with it |
+| **macOS** (experimental), Apple Silicon | [![Download for macOS](https://img.shields.io/badge/Download-macOS-000000?style=for-the-badge&logo=apple&logoColor=white)](https://github.com/mouradbenabdallah/rustyteX/releases/download/v3.1.5/rustyteX-3.1.5-macos.dmg) | Included |
 
 Other Linux, or nothing to install? Take a portable file from the
 [latest release](https://github.com/mouradbenabdallah/rustyteX/releases/latest). Stuck? See [Install](#install).
@@ -249,10 +249,14 @@ macOS support is new and nobody has tried it on a Mac yet. If something does not
 [tell us](https://github.com/mouradbenabdallah/rustyteX/issues/new/choose).
 
 1. You need a Mac with **Apple Silicon** (M1 or newer) and macOS 11 or newer.
-2. TeX is **not** included. Install [MacTeX](https://tug.org/mactex/) first.
-3. Download the `.dmg` file, open it, and drag rustyteX into your *Applications* folder.
-4. The app is not signed by Apple, so macOS blocks it the first time. Open it once, then choose
+2. Download the `.dmg` file, open it, and drag rustyteX into your *Applications* folder. TeX is
+   included, so there is nothing else to install.
+3. The app is not signed by Apple, so macOS blocks it the first time. Open it once, then choose
    *Open Anyway* under *System Settings > Privacy & Security*.
+
+Two things work differently on a Mac: a font of TeX is chosen by its file name, such as
+`\setmainfont{texgyretermes-regular.otf}`, and bibliographies with Biber need a very new macOS
+(BibTeX works on every one).
 
 If macOS says that the app is damaged, run this once in the Terminal:
 
