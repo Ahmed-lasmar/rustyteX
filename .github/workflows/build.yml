@@ -32,8 +32,10 @@ jobs:
         with:
           persist-credentials: false
       - run: rustup toolchain install 1.100.1 --profile minimal --component rustfmt,clippy
-      - run: cargo fmt --check
-      - run: cargo clippy --locked --all-targets -- -D warnings
+      - run: bash .github/loud.sh cargo fmt --check
+        shell: bash
+      - run: bash .github/loud.sh cargo clippy --locked --all-targets -- -D warnings
+        shell: bash
 
   windows:
     runs-on: windows-latest
