@@ -1639,6 +1639,90 @@ msgstr "Impossible de convertir l’image : {reason}."
 msgid "your command"
 msgstr "votre commande"
 
+#: src/macos_menu.rs src/view.rs
+msgid "Quit"
+msgstr "Quitter"
+
+#: src/macos_menu.rs src/view.rs
+msgid "New project…"
+msgstr "Nouveau projet…"
+
+#: src/macos_menu.rs src/view.rs
+msgid "New file…"
+msgstr "Nouveau fichier…"
+
+#: src/macos_menu.rs src/view.rs
+msgid "Open folder…"
+msgstr "Ouvrir un dossier…"
+
+#: src/macos_menu.rs src/view.rs
+msgid "Open recent"
+msgstr "Ouvrir un projet récent"
+
+#: src/macos_menu.rs src/view.rs
+msgid "Import ZIP…"
+msgstr "Importer un ZIP…"
+
+#: src/macos_menu.rs src/view.rs
+msgid "Clone Git repository…"
+msgstr ""
+
+#: src/macos_menu.rs src/view.rs
+msgid "Export PDF…"
+msgstr "Exporter le PDF…"
+
+#: src/macos_menu.rs src/view.rs
+msgid "Work together…"
+msgstr "Travailler à plusieurs…"
+
+#: src/macos_menu.rs src/view.rs
+msgid "Sync with GitHub…"
+msgstr "Synchroniser avec GitHub…"
+
+#: src/macos_menu.rs src/view.rs
+msgid "Export project as ZIP…"
+msgstr "Exporter le projet en ZIP…"
+
+#: src/macos_menu.rs src/view.rs
+msgid "File"
+msgstr "Fichier"
+
+#: src/macos_menu.rs src/view.rs
+msgid "Edit"
+msgstr "Édition"
+
+#: src/macos_menu.rs src/view.rs
+msgid "Insert"
+msgstr "Insertion"
+
+#: src/macos_menu.rs src/view.rs
+msgid "Command palette…"
+msgstr "Palette de commandes…"
+
+#: src/macos_menu.rs src/view.rs
+msgid "Live preview"
+msgstr "Aperçu en direct"
+
+#: src/macos_menu.rs src/view.rs
+msgid "Language"
+msgstr "Langue"
+
+#: src/macos_menu.rs src/view.rs
+msgid "Spelling"
+msgstr "Orthographe"
+
+#: src/macos_menu.rs src/view.rs
+msgid "View"
+msgstr "Affichage"
+
+#: src/macos_menu.rs src/view.rs
+msgid "Report a problem…"
+msgstr "Signaler un problème…"
+
+#: src/macos_menu.rs src/view.rs
+msgid "Help"
+msgstr "Aide"
+
 #: src/main.rs
 msgid "rustyteX cannot open its window. Update the driver of your graphics card, restart the computer, then try again."
 msgstr "rustyteX ne peut pas ouvrir sa fenêtre. Mettez à jour le pilote de votre carte graphique, redémarrez l’ordinateur, puis réessayez."
@@ -3013,46 +3097,6 @@ msgstr ""
 msgid "Remove from recent"
 msgstr ""
 
-#: src/macos_menu.rs src/view.rs
-msgid "File"
-msgstr "Fichier"
-
-#: src/macos_menu.rs src/view.rs
-msgid "New project…"
-msgstr "Nouveau projet…"
-
-#: src/macos_menu.rs src/view.rs
-msgid "New file…"
-msgstr "Nouveau fichier…"
-
-#: src/macos_menu.rs src/view.rs
-msgid "Open folder…"
-msgstr "Ouvrir un dossier…"
-
-#: src/macos_menu.rs src/view.rs
-msgid "Open recent"
-msgstr "Ouvrir un projet récent"
-
-#: src/macos_menu.rs src/view.rs
-msgid "Import ZIP…"
-msgstr "Importer un ZIP…"
-
-#: src/macos_menu.rs src/view.rs
-msgid "Clone Git repository…"
-msgstr ""
-
-#: src/macos_menu.rs src/view.rs
-msgid "Export PDF…"
-msgstr "Exporter le PDF…"
-
-#: src/macos_menu.rs src/view.rs
-msgid "Work together…"
-msgstr "Travailler à plusieurs…"
-
-#: src/macos_menu.rs src/view.rs
-msgid "Sync with GitHub…"
-msgstr "Synchroniser avec GitHub…"
-
 #: src/view.rs
 msgid "Sync with GitLab…"
 msgstr "Synchroniser avec GitLab…"
@@ -3065,53 +3109,9 @@ msgstr ""
 msgid "Sync with Git…"
 msgstr ""
 
-#: src/macos_menu.rs src/view.rs
-msgid "Export project as ZIP…"
-msgstr "Exporter le projet en ZIP…"
-
-#: src/macos_menu.rs src/view.rs
-msgid "Quit"
-msgstr "Quitter"
-
-#: src/macos_menu.rs src/view.rs
-msgid "Edit"
-msgstr "Édition"
-
-#: src/macos_menu.rs src/view.rs
-msgid "Insert"
-msgstr "Insertion"
-
-#: src/macos_menu.rs src/view.rs
-msgid "View"
-msgstr "Affichage"
-
-#: src/macos_menu.rs src/view.rs
-msgid "Command palette…"
-msgstr "Palette de commandes…"
-
-#: src/macos_menu.rs src/view.rs
-msgid "Live preview"
-msgstr "Aperçu en direct"
-
 #: src/view.rs
 msgid "Compile by itself after typing"
 msgstr "Compiler automatiquement pendant la saisie"
-
-#: src/macos_menu.rs src/view.rs
-msgid "Language"
-msgstr "Langue"
-
-#: src/macos_menu.rs src/view.rs
-msgid "Spelling"
-msgstr "Orthographe"
-
-#: src/macos_menu.rs src/view.rs
-msgid "Help"
-msgstr "Aide"
-
-#: src/macos_menu.rs src/view.rs
-msgid "Report a problem…"
-msgstr "Signaler un problème…"
 
 #: src/view.rs
 msgid "{count} warning"

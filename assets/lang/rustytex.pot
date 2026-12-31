@@ -1638,6 +1638,90 @@ msgstr ""
 msgid "your command"
 msgstr ""
 
+#: src/macos_menu.rs src/view.rs
+msgid "Quit"
+msgstr ""
+
+#: src/macos_menu.rs src/view.rs
+msgid "New project…"
+msgstr ""
+
+#: src/macos_menu.rs src/view.rs
+msgid "New file…"
+msgstr ""
+
+#: src/macos_menu.rs src/view.rs
+msgid "Open folder…"
+msgstr ""
+
+#: src/macos_menu.rs src/view.rs
+msgid "Open recent"
+msgstr ""
+
+#: src/macos_menu.rs src/view.rs
+msgid "Import ZIP…"
+msgstr ""
+
+#: src/macos_menu.rs src/view.rs
+msgid "Clone Git repository…"
+msgstr ""
+
+#: src/macos_menu.rs src/view.rs
+msgid "Export PDF…"
+msgstr ""
+
+#: src/macos_menu.rs src/view.rs
+msgid "Work together…"
+msgstr ""
+
+#: src/macos_menu.rs src/view.rs
+msgid "Sync with GitHub…"
+msgstr ""
+
+#: src/macos_menu.rs src/view.rs
+msgid "Export project as ZIP…"
+msgstr ""
+
+#: src/macos_menu.rs src/view.rs
+msgid "File"
+msgstr ""
+
+#: src/macos_menu.rs src/view.rs
+msgid "Edit"
+msgstr ""
+
+#: src/macos_menu.rs src/view.rs
+msgid "Insert"
+msgstr ""
+
+#: src/macos_menu.rs src/view.rs
+msgid "Command palette…"
+msgstr ""
+
+#: src/macos_menu.rs src/view.rs
+msgid "Live preview"
+msgstr ""
+
+#: src/macos_menu.rs src/view.rs
+msgid "Language"
+msgstr ""
+
+#: src/macos_menu.rs src/view.rs
+msgid "Spelling"
+msgstr ""
+
+#: src/macos_menu.rs src/view.rs
+msgid "View"
+msgstr ""
+
+#: src/macos_menu.rs src/view.rs
+msgid "Report a problem…"
+msgstr ""
+
+#: src/macos_menu.rs src/view.rs
+msgid "Help"
+msgstr ""
+
 #: src/main.rs
 msgid "rustyteX cannot open its window. Update the driver of your graphics card, restart the computer, then try again."
 msgstr ""
@@ -3012,46 +3096,6 @@ msgstr ""
 msgid "Remove from recent"
 msgstr ""
 
-#: src/macos_menu.rs src/view.rs
-msgid "File"
-msgstr ""
-
-#: src/macos_menu.rs src/view.rs
-msgid "New project…"
-msgstr ""
-
-#: src/macos_menu.rs src/view.rs
-msgid "New file…"
-msgstr ""
-
-#: src/macos_menu.rs src/view.rs
-msgid "Open folder…"
-msgstr ""
-
-#: src/macos_menu.rs src/view.rs
-msgid "Open recent"
-msgstr ""
-
-#: src/macos_menu.rs src/view.rs
-msgid "Import ZIP…"
-msgstr ""
-
-#: src/macos_menu.rs src/view.rs
-msgid "Clone Git repository…"
-msgstr ""
-
-#: src/macos_menu.rs src/view.rs
-msgid "Export PDF…"
-msgstr ""
-
-#: src/macos_menu.rs src/view.rs
-msgid "Work together…"
-msgstr ""
-
-#: src/macos_menu.rs src/view.rs
-msgid "Sync with GitHub…"
-msgstr ""
-
 #: src/view.rs
 msgid "Sync with GitLab…"
 msgstr ""
@@ -3064,52 +3108,8 @@ msgstr ""
 msgid "Sync with Git…"
 msgstr ""
 
-#: src/macos_menu.rs src/view.rs
-msgid "Export project as ZIP…"
-msgstr ""
-
-#: src/macos_menu.rs src/view.rs
-msgid "Quit"
-msgstr ""
-
-#: src/macos_menu.rs src/view.rs
-msgid "Edit"
-msgstr ""
-
-#: src/macos_menu.rs src/view.rs
-msgid "Insert"
-msgstr ""
-
-#: src/macos_menu.rs src/view.rs
-msgid "View"
-msgstr ""
-
-#: src/macos_menu.rs src/view.rs
-msgid "Command palette…"
-msgstr ""
-
-#: src/macos_menu.rs src/view.rs
-msgid "Live preview"
-msgstr ""
-
 #: src/view.rs
 msgid "Compile by itself after typing"
-msgstr ""
-
-#: src/macos_menu.rs src/view.rs
-msgid "Language"
-msgstr ""
-
-#: src/macos_menu.rs src/view.rs
-msgid "Spelling"
-msgstr ""
-
-#: src/macos_menu.rs src/view.rs
-msgid "Help"
-msgstr ""
-
-#: src/macos_menu.rs src/view.rs
-msgid "Report a problem…"
 msgstr ""
 
 #: src/view.rs
