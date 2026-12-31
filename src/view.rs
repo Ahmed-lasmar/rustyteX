@@ -20,9 +20,9 @@ use super::*;
 use crate::spell::Language;
 use crate::theme::{self, icon, icon_button, icon_font, primary_button, semibold, Palette, ACCENT};
 
-pub const BAR_HEIGHT: f32 = 38.0;
+pub const BAR_HEIGHT: f32 = 35.0;
 
-const ROW_HEIGHT: f32 = 25.0;
+const ROW_HEIGHT: f32 = 24.0;
 
 pub fn ease_out(t: f32) -> f32 {
     1.0 - (1.0 - t.clamp(0.0, 1.0)).powi(3)
@@ -105,7 +105,7 @@ impl App {
         let mut compile = false;
         let frame = Frame::new().fill(p.chrome).inner_margin(Margin::symmetric(8, 0));
         let mut shown = !self.focus;
-        egui::Panel::top("top_bar").exact_size(42.0).frame(frame).show_collapsible(ui, &mut shown, |ui| {
+        egui::Panel::top("top_bar").exact_size(38.0).frame(frame).show_collapsible(ui, &mut shown, |ui| {
             let center = ui.max_rect().center();
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                 ui.add_space(4.0);
@@ -335,7 +335,7 @@ impl App {
         let p = &self.colors();
         let frame = Frame::new().fill(p.chrome).inner_margin(Margin::symmetric(12, 0));
         let mut shown = !self.focus;
-        egui::Panel::bottom("status_bar").exact_size(26.0).frame(frame).show_collapsible(ui, &mut shown, |ui| {
+        egui::Panel::bottom("status_bar").exact_size(24.0).frame(frame).show_collapsible(ui, &mut shown, |ui| {
             ui.horizontal_centered(|ui| {
                 let small = |text: String, color| RichText::new(text).size(12.0).color(color);
                 if self.texbin.is_none() {

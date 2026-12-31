@@ -53,11 +53,24 @@ impl App {
         let mut clicked: Option<(String, bool)> = None;
         let mut new_file = false;
         let mut open_folder = false;
+        let total_w = ui.available_width().max(1.0);
+        let min_w = 165.0_f32.min(total_w);
+        let max_w = (total_w * 0.34).clamp(260.0, 420.0).max(min_w);
+        let default_cap = if (self.cfg.files_ratio - project::DEFAULT_FILES_RATIO).abs() < 0.001 { 290.0_f32.min(max_w) } else { max_w };
+        let target_w = (total_w * self.cfg.files_ratio).clamp(min_w, default_cap);
+        let panel_id = ui.scope_id().with_salt(egui::IdSalt::new("files_panel"));
+        let window_resized = self.files_avail_width.is_some_and(|w| (w - total_w).abs() > 0.5);
+        if window_resized {
+            ctx.data_mut(|d| {
+                d.remove::<egui::panel::PanelState>(panel_id);
+            });
+        }
+        self.files_avail_width = Some(total_w);
         egui::Panel::left("files_panel")
             .resizable(true)
-            .default_size(220.0)
-            .min_size(160.0)
-            .max_size(420.0)
+            .default_size(target_w)
+            .min_size(min_w)
+            .max_size(max_w)
             .frame(Frame::new().fill(p.chrome))
             .show_collapsible(ui, &mut open, |ui| {
                 ui.spacing_mut().item_spacing.y = 0.0;
@@ -74,9 +87,10 @@ impl App {
                     return;
                 };
                 let mut outline = self.show_outline && !project.outline.is_empty();
+                let outline_default = (ui.available_height() * 0.34).clamp(110.0, 300.0);
                 egui::Panel::bottom("outline")
                     .resizable(true)
-                    .default_size(230.0)
+                    .default_size(outline_default)
                     .min_size(90.0)
                     .max_size((ui.available_height() - 90.0).max(90.0))
                     .frame(Frame::new().fill(p.chrome))
@@ -146,6 +160,14 @@ impl App {
                     });
                 });
             });
+        if open && !window_resized && ctx.animate_bool_responsive(panel_id.with("animation"), open) >= 0.99 {
+            if let Some(state) = egui::panel::PanelState::load(ctx, panel_id) {
+                let actual_w = state.outer_rect.width();
+                if (actual_w - target_w).abs() > 1.5 {
+                    self.cfg.files_ratio = (actual_w / total_w).clamp(0.08, 0.38);
+                }
+            }
+        }
         if !self.focus {
             self.show_files = open;
         }

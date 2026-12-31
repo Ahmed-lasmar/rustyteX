@@ -981,7 +981,7 @@ pub fn layout_window_into(
 
     let p = look.palette;
     let base = look.font_size * 1.1;
-    let line = |size: f32| (size * 1.6).round();
+    let line = |size: f32| (size * 1.45).round();
     job.wrap.max_width = look.width;
     job.sections.clear();
     placed.clear();

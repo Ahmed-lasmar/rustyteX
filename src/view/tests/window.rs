@@ -27,37 +27,39 @@ fn drawn(shape: &egui::Shape, text: &str) -> Vec<egui::Rect> {
 #[test]
 fn buttons_have_space_in_every_language() {
     let long = "Rapport de projet de fin d'études - Conception et réalisation d'une application web de gestion";
-    for (language, folder) in lang::ALL.iter().flat_map(|language| [(language, "space"), (language, long)]) {
-        lang::choose(language.code);
-        let (dir, mut ui) = open_app(folder);
-        ui.set_size(vec2(1000.0, 640.0));
-        let pages = vec![PageInfo { width: 595.0, height: 842.0 }; 128];
-        ui.state_mut().pdf = Some(PdfState::with_pages(Vec::new(), pages));
-        ui.run_steps(40);
-        // The bars above the files, the text and the PDF.
-        let mut bars: Vec<(String, egui::Rect)> = Vec::new();
-        for node in ui.root().children_recursive() {
-            let inside = node.accesskit_node();
-            let kind = inside.role();
-            let wanted = matches!(kind, Role::Button | Role::Label | Role::ComboBox) && inside.bounding_box().is_some();
-            let place = wanted.then(|| node.rect()).filter(|rect| rect.is_positive() && rect.top() < 110.0);
-            let name = format!("{kind:?} {:?}", inside.label().or_else(|| inside.value()));
-            bars.extend(place.map(|rect| (name, rect)));
-        }
-        assert!(bars.len() > 15, "{bars:?}");
-        let project = dir.file_name().unwrap().to_string_lossy();
-        let names: Vec<_> = ui.output().shapes.iter().flat_map(|shape| drawn(&shape.shape, &project)).collect();
-        assert!(names.len() == 1 && names[0].width() > 80.0, "{}: the name of the project is at {names:?}", language.code);
-        bars.push(("the name of the project".to_owned(), names[0]));
-        assert!(bars.iter().any(|(name, _)| name.contains("128")), "{}: no page number in {bars:?}", language.code);
-        for (i, (name, rect)) in bars.iter().enumerate() {
-            assert!(rect.left() >= 0.0 && rect.right() <= 1000.0, "{}: {name} is at {rect}", language.code);
-            for (other, place) in &bars[..i] {
-                let both = rect.intersect(*place);
-                assert!(both.width() < 1.0 || both.height() < 1.0, "{}: {name} is on {other}", language.code);
+    for size in [vec2(960.0, 560.0), vec2(1000.0, 640.0)] {
+        for (language, folder) in lang::ALL.iter().flat_map(|language| [(language, "space"), (language, long)]) {
+            lang::choose(language.code);
+            let (dir, mut ui) = open_app(folder);
+            ui.set_size(size);
+            let pages = vec![PageInfo { width: 595.0, height: 842.0 }; 128];
+            ui.state_mut().pdf = Some(PdfState::with_pages(Vec::new(), pages));
+            ui.run_steps(40);
+            // The bars above the files, the text and the PDF.
+            let mut bars: Vec<(String, egui::Rect)> = Vec::new();
+            for node in ui.root().children_recursive() {
+                let inside = node.accesskit_node();
+                let kind = inside.role();
+                let wanted = matches!(kind, Role::Button | Role::Label | Role::ComboBox) && inside.bounding_box().is_some();
+                let place = wanted.then(|| node.rect()).filter(|rect| rect.is_positive() && rect.top() < 110.0);
+                let name = format!("{kind:?} {:?}", inside.label().or_else(|| inside.value()));
+                bars.extend(place.map(|rect| (name, rect)));
             }
+            assert!(bars.len() > 15, "{bars:?}");
+            let project = dir.file_name().unwrap().to_string_lossy();
+            let names: Vec<_> = ui.output().shapes.iter().flat_map(|shape| drawn(&shape.shape, &project)).collect();
+            assert!(names.len() == 1 && names[0].width() > 80.0, "{} ({size:?}): the name of the project is at {names:?}", language.code);
+            bars.push(("the name of the project".to_owned(), names[0]));
+            assert!(bars.iter().any(|(name, _)| name.contains("128")), "{} ({size:?}): no page number in {bars:?}", language.code);
+            for (i, (name, rect)) in bars.iter().enumerate() {
+                assert!(rect.left() >= 0.0 && rect.right() <= size.x, "{} ({size:?}): {name} is at {rect}", language.code);
+                for (other, place) in &bars[..i] {
+                    let both = rect.intersect(*place);
+                    assert!(both.width() < 1.0 || both.height() < 1.0, "{} ({size:?}): {name} is on {other}", language.code);
+                }
+            }
+            let _ = fs::remove_dir_all(dir);
         }
-        let _ = fs::remove_dir_all(dir);
     }
 }
 
@@ -255,5 +257,51 @@ fn offers_to_install_a_missing_package() {
     ui.state_mut().packages.look("Output written on main.pdf");
     ui.run_steps(2);
     assert!(ui.query_by_label("This document needs lettrine").is_none());
+    let _ = fs::remove_dir_all(dir);
+}
+
+#[test]
+fn window_size_adapts_to_every_monitor_aspect_ratio() {
+    // Compact / HiDPI laptop displays open maximized with a sensible restore geometry.
+    for compact in [vec2(1280.0, 720.0), vec2(1366.0, 768.0), vec2(1280.0, 800.0)] {
+        let (inner, maximize) = ideal_window_size(compact);
+        assert!(maximize, "{compact:?} should maximize by default");
+        assert!(inner.x >= MIN_WINDOW_SIZE[0] && inner.x <= compact.x, "{compact:?} -> {inner:?}");
+        assert!(inner.y >= MIN_WINDOW_SIZE[1] && inner.y < compact.y, "{compact:?} -> {inner:?}");
+    }
+    // Standard 16:9, 16:10, 3:2, and 4:3 desktop monitors preserve each monitor's usable X:Y ratio.
+    for monitor in [vec2(1920.0, 1080.0), vec2(1920.0, 1200.0), vec2(1504.0, 1003.0), vec2(1600.0, 1200.0), vec2(2560.0, 1440.0)] {
+        let (inner, maximize) = ideal_window_size(monitor);
+        assert!(!maximize, "{monitor:?} should open floating");
+        let taskbar = (monitor.y * 0.045).clamp(36.0, 56.0);
+        let usable_aspect = monitor.x / (monitor.y - taskbar);
+        let outer_aspect = inner.x / (inner.y + 30.0);
+        assert!((outer_aspect - usable_aspect).abs() < 0.03, "{monitor:?}: outer={outer_aspect}, usable={usable_aspect}");
+    }
+    // 21:9 and 32:9 ultrawides cap width gracefully instead of stretching across the entire display.
+    for ultra in [vec2(3440.0, 1440.0), vec2(5120.0, 1440.0)] {
+        let (inner, maximize) = ideal_window_size(ultra);
+        assert!(!maximize);
+        assert!(inner.x <= ultra.y * 2.15 && inner.x >= 2200.0, "{ultra:?} -> {inner:?}");
+    }
+}
+
+#[test]
+fn panels_rescale_proportionally_across_monitor_sizes() {
+    let (dir, mut ui) = open_app("panel-ratios");
+    let pages = vec![PageInfo { width: 595.0, height: 842.0 }; 3];
+    ui.state_mut().pdf = Some(PdfState::with_pages(Vec::new(), pages));
+    for size in [vec2(1000.0, 640.0), vec2(1613.0, 836.0), vec2(1920.0, 1080.0), vec2(2560.0, 1440.0), vec2(3440.0, 1440.0)] {
+        ui.set_size(size);
+        ui.run_steps(6);
+        let editor = ui.get_by_role(Role::MultilineTextInput).rect();
+        let page = ui.get_by_label("Page 1").rect();
+        // On widescreen sizes, the editor stays wider than the PDF preview pane and well-proportioned.
+        let files_w = editor.left();
+        let pdf_w = size.x - editor.right();
+        assert!((164.0..=445.0).contains(&files_w), "{size:?}: files_w={files_w}");
+        assert!(editor.width() > pdf_w, "{size:?}: editor={} should exceed pdf={pdf_w}", editor.width());
+        assert!(page.left() > editor.right() && page.right() <= size.x, "{size:?}: page={page:?}");
+    }
     let _ = fs::remove_dir_all(dir);
 }

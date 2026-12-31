@@ -677,7 +677,7 @@ fn layout_into(
     wrap_width: f32,
 ) {
     let text_len = job.text.len();
-    let line_height = Some((font.size * 1.55).round());
+    let line_height = Some((font.size * 1.35).round());
     job.wrap.max_width = wrap_width;
     job.sections.clear();
     let needed = runs.len() + 2;

@@ -45,11 +45,23 @@ impl App {
         let mut present = false;
         let mut result = PreviewResult::default();
         let mut open = self.show_pdf && !self.focus;
+        let avail_w = ui.available_width().max(1.0);
+        let min_w = 380.0_f32.min(avail_w);
+        let max_w = (avail_w - 300.0).max(min_w);
+        let target_w = (avail_w * self.cfg.pdf_ratio).clamp(min_w, max_w);
+        let panel_id = ui.scope_id().with_salt(egui::IdSalt::new("pdf_panel"));
+        let resized = self.pdf_avail_width.is_some_and(|w| (w - avail_w).abs() > 0.5);
+        if resized {
+            ui.ctx().data_mut(|d| {
+                d.remove::<egui::panel::PanelState>(panel_id);
+            });
+        }
+        self.pdf_avail_width = Some(avail_w);
         egui::Panel::right("pdf_panel")
             .resizable(true)
-            .default_size((ui.available_width() * 0.5).max(340.0))
-            .min_size(320.0)
-            .max_size((ui.available_width() - 300.0).max(320.0))
+            .default_size(target_w)
+            .min_size(min_w)
+            .max_size(max_w)
             .frame(Frame::new().fill(p.canvas))
             .show_collapsible(ui, &mut open, |ui| {
                 ui.spacing_mut().item_spacing.y = 0.0;
@@ -144,6 +156,14 @@ impl App {
                     ui.label(RichText::new(text).color(p.muted));
                 });
             });
+        if open && !resized && ui.ctx().animate_bool_responsive(panel_id.with("animation"), open) >= 0.99 {
+            if let Some(state) = egui::panel::PanelState::load(ui.ctx(), panel_id) {
+                let actual_w = state.outer_rect.width();
+                if (actual_w - target_w).abs() > 1.5 {
+                    self.cfg.pdf_ratio = (actual_w / avail_w).clamp(0.20, 0.78);
+                }
+            }
+        }
         if let Some((page, x, y)) = result.source {
             self.show_in_source(page, x, y);
         }

@@ -18,7 +18,7 @@ use crate::table::{self, Table};
 use crate::theme::{icon, icon_button, icon_font, primary_button, symbol_font, Palette, ACCENT};
 use crate::view::menu_item;
 
-const TOOLBAR_HEIGHT: f32 = 36.0;
+const TOOLBAR_HEIGHT: f32 = 34.0;
 const BUTTON: f32 = 26.0;
 const GROUP_GAP: f32 = 8.0;
 const SYMBOL_CELL: f32 = 34.0;
