@@ -53,13 +53,15 @@ pub fn find_texbin() -> Option<PathBuf> {
     if let Ok(dir) = std::env::var("TEXBIN") {
         candidates.push(PathBuf::from(dir));
     }
-    const REL: [&str; 6] = [
+    const REL: [&str; 7] = [
         "resources/TeX/bin/windows",
         "resources/TeX/bin/x86_64-linux",
         "resources/TeX/bin/universal-darwin",
         "resources/TinyTeX/bin/windows",
         "resources/TinyTeX/bin/x86_64-linux",
         "resources/TinyTeX/bin/universal-darwin",
+        // In a Mac app the program is in Contents/MacOS, and its files are in Contents/Resources.
+        "../Resources/TinyTeX/bin/universal-darwin",
     ];
     if let Some(exe) = exe_dir() {
         for r in REL {

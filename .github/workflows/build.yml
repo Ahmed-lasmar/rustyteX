@@ -379,18 +379,36 @@ jobs:
           dnf install -y ImageMagick mesa-dri-drivers xorg-x11-server-Xvfb xorg-x11-xauth
           bash tests/loud.sh su amina -c 'cd ~/tests && ./new-user.sh window'
 
+  # For Macs with Apple Silicon, with TeX included as on Windows and Linux.
   macos:
     runs-on: macos-latest
+    env:
+      TINYTEX_SHA256: c6b2be2473875aca88d46377b02747ec894e74622179c47c5211841be5be6e73
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       - run: rustup toolchain install stable --profile minimal
+      - name: Prepare the TeX that ships with the app
+        run: |
+          curl -sSfL --retry 3 -o tinytex.tar.xz "https://github.com/rstudio/tinytex-releases/releases/download/$TINYTEX_VERSION/TinyTeX-darwin-$TINYTEX_VERSION.tar.xz"
+          echo "$TINYTEX_SHA256  tinytex.tar.xz" | shasum -a 256 -c
+          mkdir -p dist-tex/TinyTeX
+          tar -xJf tinytex.tar.xz -C dist-tex/TinyTeX --strip-components=1
+          rm tinytex.tar.xz
+          PATH="$PWD/dist-tex/TinyTeX/bin/universal-darwin:$PATH"
+          tlmgr update --self
+          tlmgr install $TEX_PACKAGES biber
+          rm -rf dist-tex/TinyTeX/tlpkg/backups
+      - name: Test with that TeX
+        run: TEXBIN="$PWD/dist-tex/TinyTeX/bin/universal-darwin" bash .github/test.sh
       - run: cargo build --release --locked
+      - run: cargo install cargo-about@0.9.3 --locked --features cli
+      - run: cargo about generate --locked packaging/about.hbs -o THIRD-PARTY-LICENSES.html
       - name: Build .app and .dmg
         run: |
           version=$(cargo pkgid | sed 's/.*[#@]//')
-          app="rustyteX.app"
+          app="disk/rustyteX.app"
           mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources" dist
           cp target/release/rustytex "$app/Contents/MacOS/rustytex"
           sed "s/__VERSION__/$version/g" packaging/macos/Info.plist > "$app/Contents/Info.plist"
@@ -400,11 +418,40 @@ jobs:
           done
           cp packaging/rustytex.png "rustytex.iconset/icon_128x128@2x.png"
           iconutil -c icns rustytex.iconset -o "$app/Contents/Resources/rustytex.icns"
-          hdiutil create -volname "rustyteX" -srcfolder "$app" -ov -format UDZO "dist/rustyteX-$version-macos.dmg"
+          cp -R dist-tex/TinyTeX "$app/Contents/Resources/"
+          cp LICENSE THIRD-PARTY-LICENSES.html "$app/Contents/Resources/"
+          # Not a signature of a known developer, but without one macOS may call the app damaged.
+          codesign --force --deep --sign - "$app"
+          codesign --verify --deep --strict "$app"
+          # To drag the app into.
+          ln -s /Applications disk/Applications
+          hdiutil create -volname "rustyteX" -srcfolder disk -ov -format UDZO "dist/rustyteX-$version-macos.dmg"
+          ls -lh dist
+      # As on a Mac without any TeX: the app from the disk image has to make a PDF on its own.
+      - name: Open the app and compile a document
+        run: |
+          hdiutil attach -nobrowse -mountpoint "$PWD/mounted" dist/*.dmg
+          mkdir -p installed home tmp work
+          cp -R mounted/rustyteX.app installed/
+          hdiutil detach "$PWD/mounted"
+          printf '%s\n' '\documentclass{article}' '\usepackage{fontspec,amsmath,graphicx}' '\setmainfont{TeX Gyre Termes}' '\begin{document}' 'Hello from a Mac. $E = mc^2$' '\end{document}' > work/paper.tex
+          env -i HOME="$PWD/home" TMPDIR="$PWD/tmp" PATH=/usr/bin:/bin "$PWD/installed/rustyteX.app/Contents/MacOS/rustytex" "$PWD/work/paper.tex" > app.log 2>&1 &
+          pid=$!
+          for i in $(seq 1 60); do
+            sleep 5
+            pdf=$(find tmp home work -name '*.pdf' -size +1k | head -1)
+            if [ -n "$pdf" ] || ! kill -0 $pid 2>/dev/null; then break; fi
+          done
+          cat app.log
+          if ! kill -0 $pid 2>/dev/null; then echo "::error::The app closed by itself: $(tail -c 1500 app.log | tr '\n' ' ')"; exit 1; fi
+          kill $pid
+          if [ -z "$pdf" ]; then echo "::error::The app made no PDF. $(find tmp -name '*.log' -exec tail -n 25 {} + | tr '\n' ' ' | tail -c 2500)"; exit 1; fi
+          echo "made $pdf"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: packages-macos
           path: dist/*
+          compression-level: 0
           if-no-files-found: error
 
   release:
