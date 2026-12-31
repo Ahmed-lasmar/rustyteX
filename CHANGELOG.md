@@ -1,5 +1,14 @@
 # Changelog
 
+## 3.1.4
+
+### Changes from the community
+
+- Select text in the PDF with the mouse and copy it, also across pages; Shift-click extends the selection. The text selected in the editor is marked in the PDF too. By [@noalibi99](https://github.com/noalibi99)
+- A new welcome screen, choosing where a project folder goes on the computer, and one window to clone from any Git server, by [@Ahmed-lasmar](https://github.com/Ahmed-lasmar)
+- The window, its panels and its text sizes fit every screen, by [@Ahmed-lasmar](https://github.com/Ahmed-lasmar)
+- macOS, experimental, by [@noalibi99](https://github.com/noalibi99): `rustyteX-3.1.4-macos.dmg` for Macs with Apple Silicon. It does not include TeX, so install MacTeX first. The app is not signed: macOS blocks it until you allow it in *System Settings > Privacy & Security*. It has not been tried on a Mac yet; please report problems.
+
 ## 3.1.3
 
 ### Changes from the community
