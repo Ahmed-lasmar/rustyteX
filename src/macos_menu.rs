@@ -335,7 +335,15 @@ pub fn sync(ctx: &egui::Context, state: &MenuState) {
 
     // Help menu
     let help_menu = NSMenu::new(mtm);
-    help_menu.addItem(&action_item(mtm, &target, &mut actions, t!("Check for updates"), "", MenuEvent::Action(TopAction::CheckUpdates), true));
+    help_menu.addItem(&action_item(
+        mtm,
+        &target,
+        &mut actions,
+        t!("Check for updates"),
+        "",
+        MenuEvent::Action(TopAction::CheckUpdates),
+        true,
+    ));
     help_menu.addItem(&action_item(mtm, &target, &mut actions, t!("Report a problem…"), "", MenuEvent::Action(TopAction::Report), true));
     help_menu.addItem(&action_item(mtm, &target, &mut actions, t!("About rustyteX"), "", MenuEvent::Action(TopAction::About), true));
     add_submenu(mtm, &main_menu, t!("Help"), &help_menu);
