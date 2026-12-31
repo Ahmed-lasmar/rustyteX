@@ -35,7 +35,7 @@ pub fn open_app(name: &str) -> (PathBuf, Harness<'static, App>) {
 
 /// The app, started with a file or folder.
 pub fn start_app(path: &Path) -> App {
-    let cfg = Config { check_updates: false, live_preview: false, spelling: Language::Off, ..Default::default() };
+    let cfg = Config { dark: true, check_updates: false, live_preview: false, spelling: Language::Off, ..Default::default() };
     App::new(&egui::Context::default(), cfg, Some(path.to_owned()))
 }
 

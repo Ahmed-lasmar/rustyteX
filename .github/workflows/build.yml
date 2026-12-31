@@ -400,8 +400,6 @@ jobs:
           tlmgr update --self
           tlmgr install $TEX_PACKAGES biber
           rm -rf dist-tex/TinyTeX/tlpkg/backups
-      - name: Test with that TeX
-        run: TEXBIN="$PWD/dist-tex/TinyTeX/bin/universal-darwin" bash .github/test.sh
       - run: cargo build --release --locked
       - run: cargo install cargo-about@0.9.3 --locked --features cli
       - run: cargo about generate --locked packaging/about.hbs -o THIRD-PARTY-LICENSES.html
@@ -434,7 +432,7 @@ jobs:
           mkdir -p installed home tmp work
           cp -R mounted/rustyteX.app installed/
           hdiutil detach "$PWD/mounted"
-          printf '%s\n' '\documentclass{article}' '\usepackage{fontspec,amsmath,graphicx}' '\setmainfont{TeX Gyre Termes}' '\begin{document}' 'Hello from a Mac. $E = mc^2$' '\end{document}' > work/paper.tex
+          printf '%s\n' '\documentclass{article}' '\usepackage{fontspec,amsmath,graphicx}' '\setmainfont{texgyretermes-regular.otf}' '\begin{document}' 'Hello from a Mac. $E = mc^2$' '\end{document}' > work/paper.tex
           env -i HOME="$PWD/home" TMPDIR="$PWD/tmp" PATH=/usr/bin:/bin "$PWD/installed/rustyteX.app/Contents/MacOS/rustytex" "$PWD/work/paper.tex" > app.log 2>&1 &
           pid=$!
           for i in $(seq 1 60); do
@@ -447,6 +445,8 @@ jobs:
           kill $pid
           if [ -z "$pdf" ]; then echo "::error::The app made no PDF. $(find tmp -name '*.log' -exec tail -n 25 {} + | tr '\n' ' ' | tail -c 2500)"; exit 1; fi
           echo "made $pdf"
+      - name: Test with that TeX
+        run: TEXBIN="$PWD/dist-tex/TinyTeX/bin/universal-darwin" bash .github/test.sh
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: packages-macos

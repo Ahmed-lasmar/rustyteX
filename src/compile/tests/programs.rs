@@ -130,6 +130,7 @@ fn names_missing_fonts() {
 
 /// Students keep their work in all kinds of folders.
 #[test]
+#[cfg_attr(target_os = "macos", ignore = "Biber of TeX Live 2026 needs a newer macOS than the one that tests here")]
 fn works_in_folders_with_unusual_names() {
     let Some(texbin) = find_texbin() else {
         return;

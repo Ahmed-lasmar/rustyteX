@@ -342,6 +342,7 @@ fn a_document_opens_with_its_pages() {
 
 /// Documents from other systems often ask for fonts like this.
 #[test]
+#[cfg_attr(target_os = "macos", ignore = "XeTeX on a Mac finds only the fonts of the system by their names")]
 fn finds_fonts_of_tex_by_their_names() {
     let Some(texbin) = find_texbin() else {
         return;

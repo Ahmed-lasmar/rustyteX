@@ -125,7 +125,7 @@ fn spelling_marks_mistakes_and_corrects_them() {
 #[test]
 fn toolbar_formats_the_selection() {
     let (dir, mut ui) = open_document("toolbar", "world");
-    ui.get_by_label("Bold (Ctrl+B)").click();
+    ui.get_by_label(&format!("Bold ({})", crate::view::shortcut_label("Ctrl+B"))).click();
     ui.run_steps(5);
     assert!(source(&ui).contains("Hello \\textbf{world}\n"), "{}", source(&ui));
     ui.key_press_modifiers(Modifiers::COMMAND, Key::B);
