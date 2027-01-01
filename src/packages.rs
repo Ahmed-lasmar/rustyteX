@@ -6,7 +6,7 @@ use std::path::{Path, PathBuf};
 use std::process::Stdio;
 use std::time::{Duration, Instant};
 
-use crate::compile::{personal_fonts, personal_tree, quiet_command, tex_command};
+use crate::compile::{personal_fonts, personal_tree, quiet_command, tex_command, tex_path};
 
 const TIMEOUT: Duration = Duration::from_secs(900);
 /// Packages for older versions of TeX Live, which the normal servers stop offering every spring.
@@ -124,15 +124,16 @@ fn has_curl() -> bool {
         })
 }
 
-fn texlive_gpg(texbin: &Path) -> Option<PathBuf> {
-    if std::env::var_os("TL_GNUPG").is_some() {
+fn bundled_windows_gpg_dir(texbin: &Path) -> Option<PathBuf> {
+    if !cfg!(windows) || std::env::var_os("TL_GNUPG").is_some() {
         return None;
     }
-    if cfg!(windows) {
-        let bundled = texbin.parent().and_then(Path::parent).map(|root| root.join("tlpkg/installer/gpg/gpg.exe"))?;
-        return bundled.is_file().then_some(bundled);
-    }
-    if !cfg!(target_os = "macos") {
+    let dir = texbin.parent().and_then(Path::parent)?.join("tlpkg").join("installer").join("gpg");
+    dir.join("gpg.exe").is_file().then_some(dir)
+}
+
+fn macos_gpg(texbin: &Path) -> Option<PathBuf> {
+    if !cfg!(target_os = "macos") || std::env::var_os("TL_GNUPG").is_some() {
         return None;
     }
     let in_path = std::env::var_os("PATH").is_some_and(|p| {
@@ -174,7 +175,14 @@ fn run(program: &Path, args: &[&str], texbin: Option<&Path>) -> Result<(bool, St
         if let Some(texbin) = texbin {
             // Never let tlmgr fall back to wget, which does not verify server identity in some builds.
             command.env("TEXLIVE_DOWNLOADER", "curl");
-            if let Some(gpg) = texlive_gpg(texbin) {
+            if let Some(gpg_dir) = bundled_windows_gpg_dir(texbin) {
+                // On Windows, tlmgr's which() only searches PATH for TL_GNUPG.
+                let base = tex_path(texbin);
+                let mut paths: Vec<PathBuf> = std::env::split_paths(&base).collect();
+                paths.insert(paths.len().min(1), gpg_dir);
+                let path = std::env::join_paths(paths).unwrap_or(base);
+                command.env("PATH", path).env("TL_GNUPG", "gpg.exe");
+            } else if let Some(gpg) = macos_gpg(texbin) {
                 command.env("TL_GNUPG", gpg);
             }
         }

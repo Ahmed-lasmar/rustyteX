@@ -66,10 +66,11 @@ jobs:
       - name: Add common LaTeX packages
         shell: pwsh
         run: |
-          $gpgBin = (Resolve-Path 'dist-tex/TinyTeX/tlpkg/installer/gpg/gpg.exe').Path
-          $env:PATH = "$PWD/dist-tex/TinyTeX/bin/windows;$env:PATH"
+          $gpgDir = (Resolve-Path 'dist-tex/TinyTeX/tlpkg/installer/gpg').Path
+          $gpgBin = Join-Path $gpgDir 'gpg.exe'
+          $env:PATH = "$PWD/dist-tex/TinyTeX/bin/windows;$gpgDir;$env:PATH"
           $env:TEXLIVE_DOWNLOADER = 'curl'
-          $env:TL_GNUPG = $gpgBin
+          $env:TL_GNUPG = 'gpg.exe'
           curl.exe -sSfL --proto '=https' --proto-redir '=https' --retry 3 -o texlive.asc https://www.tug.org/texlive/files/texlive.asc
           if ($LASTEXITCODE -ne 0) { throw 'Failed to fetch texlive.asc' }
           $gpgHome = '.tl-gpg-check'
@@ -87,14 +88,16 @@ jobs:
           $fpr = ($keys | Where-Object { $_ -like 'fpr:*' } | Select-Object -First 1) -replace '^fpr:+([^:]+):.*$', '$1'
           if ($pubs.Count -ne 1 -or $fpr -ne $env:TEXLIVE_GPG_FPR) { throw "Unexpected TeX Live GPG key: $fpr" }
           tlmgr key add texlive.asc
-          if ($LASTEXITCODE -ne 0) { throw 'tlmgr key add failed' }
+          if ($LASTEXITCODE -ne 0 -or -not (Test-Path 'dist-tex/TinyTeX/tlpkg/gpg/repository-keys.gpg')) { throw 'tlmgr key add failed' }
           Remove-Item texlive.asc
           $ok = $false
           foreach ($repo in ($env:TEXLIVE_MIRRORS -split ' ')) {
-            tlmgr --repository $repo '--verify-repo=all' update --self
-            if ($LASTEXITCODE -ne 0) { continue }
-            tlmgr --repository $repo '--verify-repo=all' install ($env:TEX_PACKAGES -split ' ')
-            if ($LASTEXITCODE -eq 0) { $ok = $true; break }
+            $uOut = @(tlmgr --repository $repo '--verify-repo=all' update --self 2>&1)
+            $uOut | Write-Host
+            if ($LASTEXITCODE -ne 0 -or ($uOut | Select-String -Quiet 'No gpg found|gnupg is not found|An error has occurred')) { continue }
+            $iOut = @(tlmgr --repository $repo '--verify-repo=all' install ($env:TEX_PACKAGES -split ' ') 2>&1)
+            $iOut | Write-Host
+            if ($LASTEXITCODE -eq 0 -and -not ($iOut | Select-String -Quiet 'No gpg found|gnupg is not found|An error has occurred')) { $ok = $true; break }
           }
           if (-not $ok) { throw 'tlmgr failed' }
           Remove-Item -Recurse -Force dist-tex/TinyTeX/tlpkg/backups -ErrorAction SilentlyContinue
