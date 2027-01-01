@@ -276,7 +276,7 @@ impl App {
             files_avail_width: None,
             pdf_avail_width: None,
         };
-        if app.cfg.check_updates {
+        if app.cfg.check_updates && !update::from_store() {
             app.start_update_check(ctx);
         }
 

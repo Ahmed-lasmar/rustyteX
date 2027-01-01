@@ -309,7 +309,7 @@ impl App {
                             });
                             ui.menu_button(t!("Help"), |ui| {
                                 ui.set_min_width(210.0);
-                                if menu_item(ui, t!("Check for updates"), "") {
+                                if !crate::update::from_store() && menu_item(ui, t!("Check for updates"), "") {
                                     action = Some(TopAction::CheckUpdates);
                                 }
                                 if menu_item(ui, t!("Report a problem…"), "") {

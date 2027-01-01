@@ -71,6 +71,11 @@ pub fn original_exe() -> Option<&'static Path> {
     EXE.get_or_init(|| std::env::current_exe().ok()).as_deref()
 }
 
+/// Whether Windows installed the app as a package, as the Microsoft Store does.
+pub fn from_store() -> bool {
+    cfg!(windows) && original_exe().is_some_and(|exe| exe.components().any(|part| part.as_os_str() == "WindowsApps"))
+}
+
 pub fn install_kind() -> InstallKind {
     static KIND: OnceLock<InstallKind> = OnceLock::new();
     *KIND.get_or_init(|| match original_exe() {
