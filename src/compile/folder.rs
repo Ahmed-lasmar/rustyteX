@@ -217,8 +217,9 @@ impl BuildFolder {
 
     /// Makes the next compilations of the same document faster. Takes about as long as compiling.
     pub fn prepare(&mut self, project: &Path, root: &Path, texbin: &Path, stop: &Stop) {
-        if self.made_for.as_ref().is_some_and(|(p, r)| p == project && r == root) && self.is_whole() {
-            self.preamble = Preamble::prepare(self.preamble.take(), &self.preamble_folder(), &self.path, project, root, texbin, stop);
+        if self.made_for.as_ref().is_some_and(|(p, r)| p == project && r == root) && self.is_whole() && program_in(project).is_none() {
+            self.preamble =
+                Preamble::prepare(self.preamble.take(), &self.preamble_folder(), &self.path, project, root, texbin, self.shared, stop);
             let usable = self.preamble.as_ref().is_some_and(|p| p.format(project, root, texbin).is_some());
             if let Some(base) = self.base.as_mut().and_then(Arc::get_mut).filter(|b| usable && b.record.is_none()) {
                 // The run that checked the saved preamble gave the same pages.

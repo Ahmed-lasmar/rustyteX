@@ -581,6 +581,7 @@ impl App {
             index: BTreeMap::new(),
             outline: Vec::new(),
             stale: false,
+            shared: self.share.as_ref().is_some_and(|s| s.root == dir),
         };
         p.refresh();
         let first = p.document();

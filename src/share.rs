@@ -40,7 +40,7 @@ pub struct Person {
 /// The session this window takes part in.
 pub struct Share {
     session: Session,
-    root: PathBuf,
+    pub(super) root: PathBuf,
     save_in: PathBuf,
     docs: HashMap<String, Doc>,
     /// Size and time of the pictures that everyone has.
@@ -290,8 +290,7 @@ impl App {
             self.toast(t!("Invitation copied"), false);
         }
         if leave {
-            self.write_shared();
-            self.share = None;
+            self.end_share();
             self.toast(t!("You left the shared project"), false);
             return false;
         }
@@ -350,6 +349,16 @@ impl App {
     /// Takes part in a session. The host passes the files that it gave to the server.
     fn start_session(&mut self, session: Session, files: Files, save_in: PathBuf) {
         let root = self.project.as_ref().filter(|_| session.hosting).map(|p| p.root.clone()).unwrap_or_default();
+        if session.hosting {
+            if let Some(p) = self.project.as_mut() {
+                p.shared = true;
+            }
+            self.compile_stop.request();
+            self.compile_rx = None;
+            self.drafted = None;
+            self.compile_started = None;
+            self.recompile = false;
+        }
         let save_in = if save_in.as_os_str().is_empty() {
             if cfg!(test) {
                 std::env::temp_dir()
@@ -403,6 +412,20 @@ impl App {
         }
     }
 
+    /// Ends the active collaboration session while keeping the project restricted.
+    fn end_share(&mut self) {
+        self.write_shared();
+        if self.project.as_ref().is_some_and(ProjectState::dirty) {
+            let _ = self.save_active();
+        }
+        if let Some(project) = self.project.as_mut() {
+            project.last_edit = None;
+        }
+        self.share = None;
+        self.recompile = false;
+        self.packages.cancel();
+    }
+
     /// Sends what changed here and applies what arrived.
     pub fn update_share(&mut self, ctx: &egui::Context) {
         let Some(share) = self.share.as_mut() else {
@@ -410,8 +433,7 @@ impl App {
         };
         let arriving = share.missing > 0 || share.root.as_os_str().is_empty();
         if !arriving && self.project.as_ref().is_none_or(|p| p.root != share.root) {
-            self.write_shared();
-            self.share = None;
+            self.end_share();
             self.toast(t!("You left the shared project"), false);
             return;
         }
@@ -429,16 +451,14 @@ impl App {
             match share.session.from.try_recv() {
                 Ok(message) => {
                     if let Err(e) = self.receive(ctx, message) {
-                        self.write_shared();
-                        self.share = None;
+                        self.end_share();
                         self.toast(t!("The session ended. {reason}", reason = e), true);
                         return;
                     }
                 }
                 Err(TryRecvError::Empty) => break,
                 Err(TryRecvError::Disconnected) => {
-                    self.write_shared();
-                    self.share = None;
+                    self.end_share();
                     self.toast(t!("The session has ended. You keep a copy of the project."), false);
                     return;
                 }
@@ -686,8 +706,12 @@ impl App {
             return Ok(());
         }
         share.pictures.insert(path.clone(), stamp(&share.root.join(&path)));
+        let share_root = share.root.clone();
         if !arriving {
             if let Some(project) = self.project.as_mut() {
+                if project.root == share_root {
+                    project.shared = true;
+                }
                 if project.active.as_ref() == Some(&path) {
                     project.buffer = String::from_utf8(bytes).unwrap_or_default();
                     project.saved = project.buffer.clone();
@@ -715,6 +739,9 @@ impl App {
         let Some(doc) = share.docs.get(path) else {
             return;
         };
+        if project.root == share.root {
+            project.shared = true;
+        }
         if project.active.as_deref() != Some(path) || project.root != share.root {
             share.unwritten.insert(path.to_owned());
             project.stale = true;

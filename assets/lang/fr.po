@@ -677,6 +677,18 @@ msgstr "Rechercher des commandes"
 msgid "Nothing found"
 msgstr "Aucun résultat"
 
+#: src/compile/bibliography.rs
+msgid "The bibliography {name} was skipped, because rustyteX only reads local files. Save a copy on your computer instead."
+msgstr "La bibliographie {name} a été ignorée, car rustyteX ne lit que des fichiers locaux. Enregistrez une copie sur votre ordinateur."
+
+#: src/compile/bibliography.rs
+msgid "The bibliography {name} was skipped, because shared projects can only use files inside the project folder. Copy it into the project folder to use it here."
+msgstr "La bibliographie {name} a été ignorée, car un projet partagé ne peut utiliser que des fichiers du dossier du projet. Copiez-la dans le dossier du projet pour l’utiliser ici."
+
+#: src/compile/bibliography.rs
+msgid "The bibliography {name} was skipped, because it is too large. Split it into smaller .bib files."
+msgstr "La bibliographie {name} a été ignorée, car elle est trop volumineuse. Découpez-la en fichiers .bib plus petits."
+
 #: src/compile/tex.rs
 msgid "LaTeX crashed. Try again, or undo your last change."
 msgstr "LaTeX a planté. Réessayez, ou annulez votre dernière modification."
@@ -1782,6 +1794,10 @@ msgstr "{file} n’appartient à aucun package."
 #: src/packages.rs
 msgid "No LaTeX package contains {file}. Check that its name is spelled correctly."
 msgstr "Aucun package LaTeX ne contient {file}. Vérifiez que son nom est bien écrit."
+
+#: src/packages.rs
+msgid "curl is missing, so LaTeX packages cannot be downloaded safely."
+msgstr "curl est introuvable, donc les packages LaTeX ne peuvent pas être téléchargés en sécurité."
 
 #: src/packages.rs
 msgid "{file} was installed, but TeX does not find it."

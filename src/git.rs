@@ -164,16 +164,14 @@ fn harmless(setting: &str) -> bool {
         "hookspath",
     ];
     // These only have values such as names, numbers and colors.
-    const SECTIONS: [&str; 24] = [
+    const SECTIONS: [&str; 22] = [
         "user",
         "branch",
         "pull",
         "push",
-        "fetch",
         "init",
         "color",
         "gui",
-        "extensions",
         "rebase",
         "rerere",
         "status",
@@ -198,7 +196,10 @@ fn harmless(setting: &str) -> bool {
     }
     match section {
         "core" => CORE.contains(&name) || name == "fsmonitor",
-        "remote" => ["url", "pushurl", "fetch", "push", "tagopt", "prune", "gh-resolved", "promisor", "partialclonefilter"].contains(&last),
+        "remote" => ["url", "pushurl", "fetch", "push", "tagopt", "prune", "gh-resolved"].contains(&last),
+        "fetch" => ["prune", "prunetags", "all", "recursesubmodules", "output", "parallel", "writecommitgraph", "negotiationalgorithm"]
+            .contains(&name),
+        "extensions" => ["objectformat", "refstorage", "worktreeconfig", "preciousobjects"].contains(&name),
         "submodule" => ["url", "active"].contains(&last),
         "credential" => ["username", "provider", "usehttppath"].contains(&last),
         "http" => ["postbuffer", "version", "lowspeedlimit", "lowspeedtime"].contains(&name),
@@ -210,13 +211,33 @@ fn harmless(setting: &str) -> bool {
 
 /// Fails if the project's own settings could start programs. Only reads the settings.
 fn check_settings(folder: &Path) -> Result<(), String> {
+    let unsafe_err = |setting: &str| {
+        let shown: String = setting.chars().filter(|c| !c.is_control()).take(60).collect();
+        t!("Git is off for this project, because its setting {setting} could start a program. If you downloaded the project, delete the folder .git in it. Otherwise remove the setting from .git/config.", setting = shown)
+    };
+    let Ok(dirs) = raw(folder, &["rev-parse", "--git-dir", "--git-common-dir"]) else {
+        return Ok(());
+    };
+    for dir in dirs.lines().map(str::trim).filter(|d| !d.is_empty()) {
+        let git_dir = folder.join(dir);
+        for legacy in ["remotes", "branches"] {
+            let legacy_path = git_dir.join(legacy);
+            let has_legacy = match std::fs::symlink_metadata(&legacy_path) {
+                Err(e) if e.kind() == std::io::ErrorKind::NotFound => false,
+                Ok(meta) if meta.file_type().is_dir() => std::fs::read_dir(&legacy_path).map_or(true, |mut rd| rd.next().is_some()),
+                Ok(_) | Err(_) => true,
+            };
+            if has_legacy {
+                return Err(unsafe_err(&format!(".git/{legacy}")));
+            }
+        }
+    }
     let all = raw(folder, &["config", "--list", "--includes", "--show-scope", "--name-only", "-z"])?;
     let mut parts = all.split('\0');
     while let (Some(scope), Some(setting)) = (parts.next(), parts.next()) {
         // The other scopes belong to the user and the computer.
         if (scope == "local" || scope == "worktree") && !harmless(setting) {
-            let shown: String = setting.chars().filter(|c| !c.is_control()).take(60).collect();
-            return Err(t!("Git is off for this project, because its setting {setting} could start a program. If you downloaded the project, delete the folder .git in it. Otherwise remove the setting from .git/config.", setting = shown));
+            return Err(unsafe_err(setting));
         }
     }
     Ok(())
@@ -227,17 +248,42 @@ fn run(folder: &Path, args: &[&str]) -> Result<String, String> {
     raw(folder, args)
 }
 
+#[cfg(test)]
+thread_local! {
+    static ALLOW_LOCAL: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
 /// Runs git without looking at the project's settings first.
 fn raw(folder: &Path, args: &[&str]) -> Result<String, String> {
-    let output = quiet_command(&program())
+    let mut command = quiet_command(&program());
+    command
         .args(["-c", "core.quotepath=off"])
         // Programs that git would start from the project's folder.
-        .args(["-c", "core.fsmonitor=false", "-c", "core.hooksPath=/dev/null", "-c", "protocol.ext.allow=never"])
-        .args(["-c", "safe.bareRepository=explicit", "-c", "submodule.recurse=false", "-c", "diff.ignoreSubmodules=all"])
+        .args([
+            "-c",
+            "core.fsmonitor=false",
+            "-c",
+            "core.hooksPath=/dev/null",
+            "-c",
+            "protocol.allow=never",
+            "-c",
+            "protocol.https.allow=always",
+            "-c",
+            "protocol.ssh.allow=always",
+            "-c",
+            "fetch.bundleURI=false",
+        ])
+        .args(["-c", "safe.bareRepository=explicit", "-c", "submodule.recurse=false", "-c", "diff.ignoreSubmodules=all"]);
+    #[cfg(test)]
+    if ALLOW_LOCAL.with(std::cell::Cell::get) {
+        command.args(["-c", "protocol.file.allow=always"]);
+    }
+    let output = command
         .args(args)
         .current_dir(folder)
         // Without a terminal, only the credential manager's window can ask for a password.
         .env("GIT_TERMINAL_PROMPT", "0")
+        .env("GIT_NO_LAZY_FETCH", "1")
         .env("LC_ALL", "C")
         .stdin(Stdio::null())
         .output()
@@ -577,6 +623,10 @@ mod tests {
             "core.worktree",
             "hook.x.command",
             "gc.recentObjectsHook",
+            "extensions.partialClone",
+            "remote.origin.promisor",
+            "remote.origin.partialclonefilter",
+            "fetch.bundleURI",
         ] {
             let folder = project(&key.replace('.', "-"), &[(key, if key == "core.worktree" { ".." } else { &program })]);
             assert!(matches!(state(&folder), State::Unsafe(reason) if reason.contains(&key.to_lowercase())), "{key}");
@@ -612,7 +662,81 @@ mod tests {
     }
 
     #[test]
+    fn rejects_unsafe_protocols_and_legacy_remote_files() {
+        let base = crate::project::unique_dir(&std::env::temp_dir(), "rustytex-git-proto");
+        fs::create_dir_all(&base).unwrap();
+        if state(&base) == State::NoGit {
+            return;
+        }
+        let mark = base.join("mark");
+        let hook = format!("sh -c 'echo ran >> \"{}\"'", mark.to_string_lossy().replace('\\', "/"));
+        let make_project = |name: &str| {
+            let folder = base.join(name);
+            let repo = folder.join(".repo");
+            fs::create_dir_all(&repo).unwrap();
+            init(&folder).unwrap();
+            set_identity(&folder, "Eve", "eve@example.com").unwrap();
+            fs::write(folder.join("a.tex"), "one\n").unwrap();
+            commit(&folder, "First").unwrap();
+            raw(&repo, &["init", "--bare", "-b", "main"]).unwrap();
+            raw(&repo, &["config", "--file", "config", "uploadpack.packObjectsHook", &hook]).unwrap();
+            (folder, repo)
+        };
+        let (folder, repo) = make_project("local-bare");
+        for remote in [
+            "./.repo".to_owned(),
+            format!("file://{}", repo.to_string_lossy().replace('\\', "/")),
+            "http://127.0.0.1:1/repo.git".to_owned(),
+        ] {
+            raw(&folder, &["config", "remote.origin.url", &remote]).unwrap();
+            assert!(fetch(&folder).is_err(), "{remote}");
+            assert!(pull(&folder).is_err(), "{remote}");
+            assert!(push(&folder).is_err(), "{remote}");
+        }
+        assert!(!mark.exists());
+
+        let (remotes_dir, _) = make_project("legacy-remotes");
+        fs::create_dir_all(remotes_dir.join(".git/remotes")).unwrap();
+        fs::write(remotes_dir.join(".git/remotes/origin"), "URL: ./.repo\nPull: refs/heads/*:refs/remotes/origin/*\n").unwrap();
+        assert!(matches!(state(&remotes_dir), State::Unsafe(ref r) if r.contains(".git/remotes")));
+        assert!(fetch(&remotes_dir).unwrap_err().contains("Git is off"));
+        assert!(commit(&remotes_dir, "x").unwrap_err().contains("Git is off"));
+
+        let (branches_dir, _) = make_project("legacy-branches");
+        fs::create_dir_all(branches_dir.join(".git/branches")).unwrap();
+        fs::write(branches_dir.join(".git/branches/origin"), "./.repo#main\n").unwrap();
+        assert!(matches!(state(&branches_dir), State::Unsafe(ref r) if r.contains(".git/branches")));
+        assert!(fetch(&branches_dir).unwrap_err().contains("Git is off"));
+        assert!(commit(&branches_dir, "x").unwrap_err().contains("Git is off"));
+
+        #[cfg(unix)]
+        {
+            let (sym_dir, _) = make_project("legacy-symlink");
+            let target = base.join("external-remotes");
+            fs::create_dir_all(&target).unwrap();
+            std::os::unix::fs::symlink(&target, sym_dir.join(".git/remotes")).unwrap();
+            assert!(matches!(state(&sym_dir), State::Unsafe(ref r) if r.contains(".git/remotes")));
+            assert!(fetch(&sym_dir).unwrap_err().contains("Git is off"));
+        }
+        assert!(!mark.exists());
+        let _ = fs::remove_dir_all(base);
+    }
+
+    struct AllowLocal(bool);
+    impl AllowLocal {
+        fn new() -> Self {
+            Self(ALLOW_LOCAL.with(|flag| flag.replace(true)))
+        }
+    }
+    impl Drop for AllowLocal {
+        fn drop(&mut self) {
+            ALLOW_LOCAL.with(|flag| flag.set(self.0));
+        }
+    }
+
+    #[test]
     fn two_people_share_a_project() {
+        let _allow_local = AllowLocal::new();
         let base = crate::project::unique_dir(&std::env::temp_dir(), "rustytex-git");
         let (server, ann, ben) = (base.join("server.git"), base.join("ann"), base.join("ben"));
         fs::create_dir_all(&ann).unwrap();

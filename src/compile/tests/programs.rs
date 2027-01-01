@@ -201,6 +201,8 @@ fn documents_from_others_cannot_start_programs_or_leak_files() {
     folder.shared = true;
     assert!(compile_in(&mut folder, &dir, &dir.join("main.tex"), &texbin, &Stop::default()).passes > 0);
     assert!(!dir.join("stolen.tex").exists());
+    folder.prepare(&dir, &dir.join("main.tex"), &texbin, &Stop::default());
+    assert!(!dir.join("stolen.tex").exists());
     folder.shared = false;
     for name in ["rungs", "gregorio"] {
         fs::write(dir.join(format!("{name}.bat")), "@echo ran> \"%~dp0ran.txt\"\r\n").unwrap();
