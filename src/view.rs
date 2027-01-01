@@ -7,7 +7,7 @@ mod tests;
 mod welcome;
 
 pub use files::LONG_LIST;
-pub use welcome::{download_details, Gallery};
+pub use welcome::Gallery;
 
 use std::time::Duration;
 
