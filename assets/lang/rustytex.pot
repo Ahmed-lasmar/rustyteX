@@ -244,7 +244,7 @@ msgstr ""
 msgid "Checking for updates…"
 msgstr ""
 
-#: src/app/dialogs.rs src/view/welcome.rs
+#: src/app/dialogs.rs
 msgid "Downloading rustyteX {version}…"
 msgstr ""
 
@@ -2913,6 +2913,14 @@ msgid "{file} was installed, but TeX still does not find it."
 msgstr ""
 
 #: src/update.rs
+msgid "{seconds} s left"
+msgstr ""
+
+#: src/update.rs
+msgid "about {minutes} min left"
+msgstr ""
+
+#: src/update.rs
 msgid "Could not check for updates. Check your internet connection and try again."
 msgstr ""
 
@@ -3069,11 +3077,39 @@ msgid "Choose default projects folder"
 msgstr ""
 
 #: src/view/welcome.rs
+msgid "Hide"
+msgstr ""
+
+#: src/view/welcome.rs
 msgid "Later"
 msgstr ""
 
 #: src/view/welcome.rs
+msgid "Updating to {version}"
+msgstr ""
+
+#: src/view/welcome.rs
+msgid "rustyteX will reopen by itself."
+msgstr ""
+
+#: src/view/welcome.rs
+msgid "Update failed"
+msgstr ""
+
+#: src/view/welcome.rs
 msgid "You have {version}"
+msgstr ""
+
+#: src/view/welcome.rs
+msgid "What's new"
+msgstr ""
+
+#: src/view/welcome.rs
+msgid "{speed} MB/s"
+msgstr ""
+
+#: src/view/welcome.rs
+msgid "{done} of {total} MB"
 msgstr ""
 
 #: src/view/welcome.rs
@@ -3125,11 +3161,31 @@ msgstr[0] ""
 msgstr[1] ""
 
 #: src/view.rs
+msgid "Show problems"
+msgstr ""
+
+#: src/view.rs
 msgid "Line {line}, column {column}"
 msgstr ""
 
 #: src/view.rs
 msgid "{count} words"
+msgstr ""
+
+#: src/view.rs
+msgid "Retry"
+msgstr ""
+
+#: src/view.rs
+msgid "Update {percent}%"
+msgstr ""
+
+#: src/view.rs
+msgid "Installing update…"
+msgstr ""
+
+#: src/view.rs
+msgid "Show the update"
 msgstr ""
 
 #: src/visual.rs

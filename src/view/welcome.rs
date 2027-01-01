@@ -142,7 +142,7 @@ impl App {
     }
 
     pub fn update_banner(&mut self, ui: &mut egui::Ui) {
-        let Some(version) = self.update.clone() else {
+        let Some(new_version) = self.update.clone() else {
             return;
         };
         let p = &self.colors();
@@ -151,57 +151,101 @@ impl App {
         let mut later = false;
         let mut start = false;
         let mut cancel = false;
+        let mut hide = false;
+        let mut notes = false;
         let mut open_browser = false;
         let status = self.update_status.clone();
-        let frame = Frame::new().fill(p.raised).inner_margin(Margin::symmetric(14, 0));
+        // The download goes on without the note; the status bar then shows how far it is.
+        let can_hide = self.project.is_some();
+        let rate = self.update_speed.and_then(|speed| speed.rate(Instant::now()));
+        let mark = if matches!(status, update::Status::Failed { .. }) { p.error } else { p.accent_fg };
+        const RIGHT: i8 = 10;
+        let frame = Frame::new().fill(p.raised).inner_margin(Margin { left: 0, right: RIGHT, top: 0, bottom: 0 });
         egui::Panel::top("update_banner").exact_size(40.0).frame(frame).show_collapsible(ui, &mut open, |ui| {
-            ui.horizontal_centered(|ui| match &status {
-                update::Status::Downloading { version, downloaded, total } => {
-                    ui.label(semibold(t!("Downloading rustyteX {version}…", version)));
-                    let mb = |bytes: u64| lang::decimal(bytes as f64 / (1024.0 * 1024.0), 1);
-                    if let Some(total) = total {
-                        let frac = (*downloaded as f32 / *total as f32).clamp(0.0, 1.0);
-                        ui.add(egui::ProgressBar::new(frac).desired_width(140.0).show_percentage());
-                        ui.label(RichText::new(format!("{} / {} MB", mb(*downloaded), mb(*total))).color(p.muted));
-                    } else {
-                        ui.add(egui::Spinner::new().size(14.0));
-                        ui.label(RichText::new(format!("{} MB", mb(*downloaded))).color(p.muted));
-                    }
-                    ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                        cancel = ui.button(t!("Cancel")).clicked();
-                    });
-                }
-                update::Status::Installing(version) => {
-                    ui.add(egui::Spinner::new().size(14.0));
-                    ui.label(semibold(t!("Installing rustyteX {version}…", version)));
-                    if cfg!(target_os = "linux") {
-                        ui.label(RichText::new(t!("Your system may ask for your password.")).color(p.muted));
-                    }
-                }
-                update::Status::Failed { message, .. } => {
-                    ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                        later = ui.button(t!("Later")).clicked();
-                        open_browser = ui.button(t!("Download")).clicked();
-                        start = theme::primary_button(ui, true, t!("Try again")).clicked();
-                        ui.with_layout(Layout::left_to_right(Align::Center), |ui| {
-                            ui.add(egui::Label::new(RichText::new(message).color(p.error)).truncate()).on_hover_text(message);
-                        });
-                    });
-                }
-                _ => {
-                    ui.label(semibold(t!("rustyteX {version} is available", version)));
-                    ui.label(RichText::new(t!("You have {version}", version = env!("CARGO_PKG_VERSION"))).color(p.muted));
-                    ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                        later = ui.button(t!("Later")).clicked();
-                        if kind.supports_in_app() {
-                            start = theme::primary_button(ui, true, t!("Update")).clicked();
-                        } else {
+            let whole = ui.max_rect().with_max_x(ui.max_rect().right() + f32::from(RIGHT));
+            theme::edge_mark(ui.painter(), whole, mark, 0);
+            ui.painter().hline(whole.x_range(), whole.bottom() - 0.5, Stroke::new(1.0, p.border));
+            ui.horizontal_centered(|ui| {
+                ui.add_space(12.0);
+                // The buttons come first, from the right, so they always have room. The text gets what is left.
+                ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                    ui.spacing_mut().item_spacing.x = 6.0;
+                    match &status {
+                        update::Status::Downloading { .. } => {
+                            if can_hide {
+                                hide = icon_button(ui, icon::CLOSE, t!("Hide"), true).clicked();
+                            }
+                            cancel = ui.button(t!("Cancel")).clicked();
+                        }
+                        update::Status::Installing(_) => {}
+                        update::Status::Failed { .. } => {
+                            later = ui.button(t!("Later")).clicked();
                             open_browser = ui.button(t!("Download")).clicked();
+                            start = theme::primary_button(ui, true, t!("Try again")).clicked();
+                        }
+                        _ => {
+                            later = ui.button(t!("Later")).clicked();
+                            if kind.supports_in_app() {
+                                start = theme::primary_button(ui, true, t!("Update")).clicked();
+                            } else {
+                                open_browser = ui.button(t!("Download")).clicked();
+                            }
+                        }
+                    }
+                    ui.add_space(6.0);
+                    ui.with_layout(Layout::left_to_right(Align::Center), |ui| {
+                        ui.spacing_mut().item_spacing.x = 10.0;
+                        match &status {
+                            update::Status::Downloading { version, downloaded, total } => {
+                                theme::glyph_badge(ui, theme::Glyph::Download, p.accent_fg);
+                                ui.add(egui::Label::new(semibold(t!("Updating to {version}", version))).truncate());
+                                let done = total.map(|total| (*downloaded as f32 / total.max(1) as f32).clamp(0.0, 1.0));
+                                banner_bar(ui, done, p);
+                                fitting_label(ui, &download_details(*downloaded, *total, rate), p.muted);
+                            }
+                            update::Status::Installing(version) => {
+                                theme::glyph_badge(ui, theme::Glyph::Download, p.accent_fg);
+                                ui.add(egui::Label::new(semibold(t!("Installing rustyteX {version}…", version))).truncate());
+                                banner_bar(ui, None, p);
+                                let reopen = t!("rustyteX will reopen by itself.");
+                                let mut details = vec![reopen.to_owned()];
+                                if cfg!(target_os = "linux") {
+                                    details.insert(0, format!("{reopen} {}", t!("Your system may ask for your password.")));
+                                }
+                                fitting_label(ui, &details, p.muted);
+                            }
+                            update::Status::Failed { message, .. } => {
+                                theme::glyph_badge(ui, theme::Glyph::Warning, p.error);
+                                ui.label(semibold(t!("Update failed")));
+                                ui.add(egui::Label::new(RichText::new(message).color(p.error)).truncate()).on_hover_text(message);
+                            }
+                            _ => {
+                                theme::glyph_badge(ui, theme::Glyph::Upgrade, p.accent_fg);
+                                ui.add(egui::Label::new(semibold(t!("rustyteX {version} is available", version = new_version))).truncate());
+                                let have = t!("You have {version}", version = env!("CARGO_PKG_VERSION"));
+                                let link = t!("What's new");
+                                let width = |ui: &egui::Ui, text: &str| {
+                                    ui.painter().layout_no_wrap(text.to_owned(), FontId::proportional(13.0), p.muted).size().x
+                                };
+                                let (have_w, link_w) = (width(ui, &have), width(ui, link));
+                                if ui.available_width() >= have_w + link_w + 20.0 {
+                                    ui.label(RichText::new(have).color(p.muted));
+                                }
+                                if ui.available_width() >= link_w {
+                                    notes = ui.link(link).on_hover_text(update::release_notes_url(&new_version)).clicked();
+                                }
+                            }
                         }
                     });
-                }
+                });
             });
         });
+        if notes {
+            ui.ctx().open_url(egui::OpenUrl::new_tab(update::release_notes_url(&new_version)));
+        }
+        if hide {
+            open = false;
+        }
         if open_browser {
             ui.ctx().open_url(egui::OpenUrl::new_tab(update::RELEASES_URL));
         }
@@ -216,6 +260,52 @@ impl App {
             self.update_status = update::Status::Idle;
         }
     }
+}
+
+/// The bar of the update note: shorter when there is little room, and gone when there is none.
+fn banner_bar(ui: &mut egui::Ui, done: Option<f32>, p: &Palette) {
+    let room = ui.available_width();
+    let width = match room {
+        r if r >= 380.0 => 140.0,
+        r if r >= 220.0 => 90.0,
+        r if r >= 120.0 => 56.0,
+        _ => return,
+    };
+    theme::progress_bar(ui, done, width, p.accent_fg);
+}
+
+/// Shows the first of `texts`, longest first, that fits into the room that is left.
+fn fitting_label(ui: &mut egui::Ui, texts: &[String], color: egui::Color32) {
+    let room = ui.available_width();
+    let font = egui::TextStyle::Body.resolve(ui.style());
+    let fits = texts.iter().find(|text| ui.painter().layout_no_wrap((*text).clone(), font.clone(), color).size().x <= room);
+    if let Some(text) = fits {
+        let label = ui.label(RichText::new(text).color(color));
+        if let Some(full) = texts.first().filter(|full| *full != text) {
+            label.on_hover_text(full);
+        }
+    }
+}
+
+/// What the note says about a download, from the most to the least: "62% · 153 of 247 MB · 4.1 MB/s · 23 s left".
+pub fn download_details(downloaded: u64, total: Option<u64>, rate: Option<f64>) -> Vec<String> {
+    let speed = rate.map(|r| t!("{speed} MB/s", speed = lang::decimal(r / 1_000_000.0, 1)));
+    let join = |parts: &[Option<String>]| parts.iter().flatten().filter(|p| !p.is_empty()).cloned().collect::<Vec<_>>().join(" · ");
+    let Some(total) = total else {
+        let size = Some(format!("{} MB", update::megabytes(downloaded)));
+        return vec![join(&[size.clone(), speed]), join(&[size])];
+    };
+    let percent = Some(format!("{}%", (downloaded.min(total) * 100).checked_div(total).unwrap_or(0)));
+    let size = Some(t!("{done} of {total} MB", done = update::megabytes(downloaded), total = update::megabytes(total)));
+    let left = rate.map(|r| update::time_left(total.saturating_sub(downloaded), r));
+    let mut texts = vec![
+        join(&[percent.clone(), size.clone(), speed, left.clone()]),
+        join(&[percent.clone(), size, left.clone()]),
+        join(&[percent.clone(), left]),
+        join(&[percent]),
+    ];
+    texts.dedup();
+    texts
 }
 
 /// Pictures of all templates to choose from.

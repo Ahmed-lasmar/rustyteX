@@ -7,7 +7,7 @@ mod tests;
 mod welcome;
 
 pub use files::LONG_LIST;
-pub use welcome::Gallery;
+pub use welcome::{download_details, Gallery};
 
 use std::time::Duration;
 
@@ -422,6 +422,27 @@ impl App {
         egui::Panel::bottom("status_bar").exact_size(24.0).frame(frame).show_collapsible(ui, &mut shown, |ui| {
             ui.horizontal_centered(|ui| {
                 let small = |text: String, color| RichText::new(text).size(12.0).color(color);
+                // A dot tells at a glance how the last compile went; a small spinner while it runs.
+                let problems = self.errors.iter().filter(|e| !e.warning).count();
+                let compiling = self.compile_rx.is_some() && !self.quiet;
+                let dot = if compiling {
+                    None
+                } else if self.texbin.is_none() || problems > 0 {
+                    Some(p.error)
+                } else if !self.errors.is_empty() {
+                    Some(p.argument)
+                } else {
+                    Some(p.math)
+                };
+                let (spot, _) = ui.allocate_exact_size(vec2(10.0, 10.0), Sense::hover());
+                match dot {
+                    Some(color) => {
+                        ui.painter().circle_filled(spot.center(), 3.5, color);
+                    }
+                    None => {
+                        egui::Spinner::new().size(10.0).color(p.argument).paint_at(ui, spot);
+                    }
+                }
                 if self.texbin.is_none() {
                     ui.label(small(t!("TeX is not installed").into(), p.error)).on_hover_text(no_tex_help());
                 } else if self.errors.is_empty() {
@@ -434,7 +455,12 @@ impl App {
                         }
                         problems => small(tn!("{count} problem", "{count} problems", problems), p.error),
                     };
-                    if ui.add(egui::Label::new(text).sense(Sense::click())).clicked() {
+                    if ui
+                        .add(egui::Label::new(text).sense(Sense::click()))
+                        .on_hover_cursor(egui::CursorIcon::PointingHand)
+                        .on_hover_text(t!("Show problems"))
+                        .clicked()
+                    {
                         self.bottom_tab = BottomTab::Problems;
                         self.show_log = !self.show_log;
                     }
@@ -447,21 +473,41 @@ impl App {
                         ui.label(small(t!("Line {line}, column {column}", line, column), p.muted));
                         ui.label(small(t!("{count} words", count = words), p.muted));
                     }
+                    // An update that goes on after its note was hidden.
+                    if !self.show_update {
+                        let progress = match &self.update_status {
+                            update::Status::Downloading { downloaded, total, .. } => {
+                                Some(total.map(|total| (*downloaded as f32 / total.max(1) as f32).clamp(0.0, 1.0)))
+                            }
+                            update::Status::Installing(_) => Some(None),
+                            _ => None,
+                        };
+                        if let Some(done) = progress {
+                            if update_chip(ui, p, done).clicked() {
+                                self.show_update = true;
+                            }
+                        }
+                    }
                 });
             });
         });
     }
 
     pub fn show_toast(&mut self, ctx: &egui::Context) {
-        let Some((message, error, since)) = self.toast.as_ref() else {
+        let Some((message, error, since)) = self.toast.clone() else {
             return;
         };
+        let retry = self.toast_retry.clone();
         let p = &self.colors();
         let age = since.elapsed().as_secs_f32();
-        // A long message takes longer to read.
-        let life = if *error { 6.0_f32 } else { 2.5 }.max(message.len() as f32 / 16.0);
+        // A long message takes longer to read, and one with a button longer still.
+        let mut life = if error { 6.0_f32 } else { 2.5 }.max(message.len() as f32 / 16.0);
+        if retry.is_some() {
+            life = life.max(8.0);
+        }
         if age > life {
             self.toast = None;
+            self.toast_retry = None;
             return;
         }
         // Rises into place, then fades out.
@@ -471,16 +517,76 @@ impl App {
         } else {
             ctx.request_repaint_after(Duration::from_secs_f32((life - 0.25 - age).max(0.01)));
         }
-        egui::Area::new(Id::unique("toast"))
+        let color = if error { p.error } else { p.math };
+        let glyph = if error { theme::Glyph::Warning } else { theme::Glyph::Check };
+        let mut clicked = false;
+        let area = egui::Area::new(Id::unique("toast"))
             .anchor(Align2::CENTER_BOTTOM, [0.0, -44.0 + 10.0 * (1.0 - shown)])
             .order(Order::Foreground)
-            .interactable(false)
+            .interactable(retry.is_some())
             .show(ctx, |ui| {
                 ui.set_opacity(shown);
-                Frame::popup(ui.style()).inner_margin(Margin::symmetric(14, 9)).show(ui, |ui| {
-                    ui.set_max_width(520.0);
-                    ui.label(RichText::new(message).color(if *error { p.error } else { p.text }));
+                let frame = Frame::popup(ui.style()).inner_margin(Margin { left: 14, right: 14, top: 9, bottom: 9 }).show(ui, |ui| {
+                    ui.horizontal(|ui| {
+                        ui.spacing_mut().item_spacing.x = 8.0;
+                        let (spot, _) = ui.allocate_exact_size(vec2(16.0, 16.0), Sense::hover());
+                        theme::draw_glyph(ui.painter(), glyph, spot.center(), 14.0, color);
+                        let link = t!("Retry");
+                        let button = if retry.is_some() {
+                            ui.painter().layout_no_wrap(link.to_owned(), FontId::proportional(13.0), p.text).size().x + 16.0
+                        } else {
+                            0.0
+                        };
+                        ui.scope(|ui| {
+                            ui.set_max_width(500.0 - button);
+                            ui.add(egui::Label::new(RichText::new(&message).color(p.text)).wrap());
+                        });
+                        if retry.is_some() {
+                            ui.add_space(8.0);
+                            clicked = ui.link(RichText::new(link).strong()).clicked();
+                        }
+                    });
                 });
+                theme::edge_mark(ui.painter(), frame.response.rect, color, 6);
             });
+        // A message with a button stays while the pointer is on it.
+        if retry.is_some() && area.response.contains_pointer() && age > 0.25 {
+            self.toast = Some((message, error, Instant::now().checked_sub(Duration::from_millis(250)).unwrap_or(since)));
+        }
+        if clicked {
+            self.toast = None;
+            if let Some(action) = self.toast_retry.take() {
+                self.handle_action(action, ctx);
+            }
+        }
     }
+}
+
+/// A small chip in the status bar with the progress of an update whose note was hidden.
+fn update_chip(ui: &mut egui::Ui, p: &Palette, done: Option<f32>) -> egui::Response {
+    let text = match done {
+        Some(done) => t!("Update {percent}%", percent = (done * 100.0).floor() as u32),
+        None => t!("Installing update…").to_owned(),
+    };
+    let galley = ui.painter().layout_no_wrap(text.clone(), FontId::proportional(11.5), p.muted);
+    let bar = 44.0;
+    let (rect, response) = ui.allocate_exact_size(vec2(10.0 + bar + 8.0 + galley.size().x + 10.0, 17.0), Sense::click());
+    response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, &text));
+    let hover = ui.ctx().animate_bool_responsive(response.id, response.hovered() || response.has_focus());
+    let painter = ui.painter();
+    painter.rect_filled(rect, CornerRadius::same(8), p.raised.lerp_to_gamma(p.selected, hover));
+    let track = Rect::from_min_size(pos2(rect.left() + 10.0, rect.center().y - 2.0), vec2(bar, 4.0));
+    painter.rect_filled(track, 2.0, p.selected);
+    let filled = match done {
+        Some(done) => Rect::from_min_size(track.min, vec2((bar * done).max(4.0), 4.0)),
+        None => {
+            let time = ui.input(|i| i.time) as f32;
+            ui.ctx().request_repaint();
+            let left = track.left() - 14.0 + (time * 0.7).fract() * (bar + 14.0);
+            Rect::from_min_size(pos2(left, track.top()), vec2(14.0, 4.0)).intersect(track)
+        }
+    };
+    painter.rect_filled(filled, 2.0, p.accent_fg);
+    painter.galley(pos2(track.right() + 8.0, rect.center().y - galley.size().y / 2.0), galley, p.muted);
+    response.on_hover_text(t!("Show the update")).on_hover_cursor(egui::CursorIcon::PointingHand)
 }
