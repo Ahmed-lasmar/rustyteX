@@ -8,7 +8,7 @@ use std::path::{Path, PathBuf};
 use std::process::Stdio;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::OnceLock;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use sha2::{Digest, Sha256};
 
@@ -55,6 +55,63 @@ pub enum Status {
         version: String,
         message: String,
     },
+}
+
+/// How fast a download goes, smoothed so that the time left does not jump around.
+#[derive(Clone, Copy, Debug)]
+pub struct Speed {
+    started: Instant,
+    last: Instant,
+    bytes: u64,
+    /// Bytes per second, 0 until the first sample.
+    rate: f64,
+}
+
+impl Speed {
+    pub fn new(now: Instant) -> Self {
+        Self { started: now, last: now, bytes: 0, rate: 0.0 }
+    }
+
+    /// Takes in how much has arrived. Samples closer than a quarter second are skipped.
+    pub fn sample(&mut self, now: Instant, downloaded: u64) {
+        let seconds = now.saturating_duration_since(self.last).as_secs_f64();
+        if seconds < 0.25 || downloaded < self.bytes {
+            return;
+        }
+        let now_rate = (downloaded - self.bytes) as f64 / seconds;
+        self.rate = if self.rate == 0.0 { now_rate } else { 0.3 * now_rate + 0.7 * self.rate };
+        self.last = now;
+        self.bytes = downloaded;
+    }
+
+    /// Bytes per second, once there has been time enough to know.
+    pub fn rate(&self, now: Instant) -> Option<f64> {
+        (now.saturating_duration_since(self.started) >= Duration::from_millis(1500) && self.rate > 0.0).then_some(self.rate)
+    }
+}
+
+/// A size in megabytes of 1,000,000 bytes, as browsers and GitHub show them: "247", "3.4".
+pub fn megabytes(bytes: u64) -> String {
+    let mb = bytes as f64 / 1_000_000.0;
+    crate::lang::decimal(mb, if mb >= 10.0 { 0 } else { 1 })
+}
+
+/// "23 s left" or "about 4 min left". Empty when nothing is known.
+pub fn time_left(remaining: u64, rate: f64) -> String {
+    if rate <= 0.0 {
+        return String::new();
+    }
+    let seconds = (remaining as f64 / rate).ceil() as u64;
+    if seconds < 60 {
+        t!("{seconds} s left", seconds = seconds.max(1))
+    } else {
+        t!("about {minutes} min left", minutes = (seconds + 30) / 60)
+    }
+}
+
+/// The page that says what is new in a version.
+pub fn release_notes_url(version: &str) -> String {
+    format!("{}/releases/tag/v{version}", env!("CARGO_PKG_REPOSITORY"))
 }
 
 /// Progress and completion messages sent from the background update thread.
@@ -524,6 +581,30 @@ pub fn run_update(version: &str, kind: InstallKind, exe: &Path, project: Option<
 mod tests {
     use super::*;
     use std::io::Write;
+
+    #[test]
+    fn speed_is_smoothed_and_waits_before_telling() {
+        let start = Instant::now();
+        let mut speed = Speed::new(start);
+        speed.sample(start + Duration::from_millis(100), 1_000_000);
+        assert!(speed.rate(start + Duration::from_millis(100)).is_none(), "too early");
+        speed.sample(start + Duration::from_secs(1), 1_000_000);
+        speed.sample(start + Duration::from_secs(2), 3_000_000);
+        let rate = speed.rate(start + Duration::from_secs(2)).unwrap();
+        // 1 MB/s first, then 2 MB/s, smoothed in between.
+        assert!(rate > 1_000_000.0 && rate < 2_000_000.0, "{rate}");
+    }
+
+    #[test]
+    fn sizes_and_time_left_read_well() {
+        assert_eq!(megabytes(247_000_000), "247");
+        assert_eq!(megabytes(3_450_000), "3.5");
+        assert_eq!(time_left(100, 0.0), "");
+        assert_eq!(time_left(10_000_000, 1_000_000.0), "10 s left");
+        assert_eq!(time_left(1, 1_000_000.0), "1 s left");
+        assert_eq!(time_left(240_000_000, 1_000_000.0), "about 4 min left");
+        assert!(release_notes_url("3.1.5").ends_with("/releases/tag/v3.1.5"));
+    }
 
     #[test]
     fn compares_versions_as_numbers() {

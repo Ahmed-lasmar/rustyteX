@@ -26,6 +26,8 @@ pub struct Palette {
     pub argument: Color32,
     pub math: Color32,
     pub comment: Color32,
+    /// The accent for thin marks such as progress bars and small icons, clear on this theme's bars.
+    pub accent_fg: Color32,
 }
 
 /// Rust, used only for the main action and the active item.
@@ -53,6 +55,7 @@ static DARK: Palette = Palette {
     argument: rgb(0xD3AE74),
     math: rgb(0x9DBD84),
     comment: rgb(0x767676),
+    accent_fg: rgb(0xE07A52),
 };
 
 static LIGHT: Palette = Palette {
@@ -72,6 +75,7 @@ static LIGHT: Palette = Palette {
     argument: rgb(0x8A5300),
     math: rgb(0x3B6E22),
     comment: rgb(0x808080),
+    accent_fg: ACCENT,
 };
 
 pub fn palette(dark: bool) -> &'static Palette {
@@ -102,6 +106,7 @@ pub fn blend(darkness: f32) -> Palette {
         argument: mix(LIGHT.argument, DARK.argument),
         math: mix(LIGHT.math, DARK.math),
         comment: mix(LIGHT.comment, DARK.comment),
+        accent_fg: mix(LIGHT.accent_fg, DARK.accent_fg),
     }
 }
 
@@ -427,6 +432,91 @@ pub fn theme_switch(ui: &mut egui::Ui, dark: bool, darkness: f32) -> egui::Respo
     response.on_hover_text(if dark { t!("Use light theme") } else { t!("Use dark theme") })
 }
 
+/// A thin bar in the accent color. `None` shows a piece moving to and fro, for work of unknown length.
+pub fn progress_bar(ui: &mut egui::Ui, done: Option<f32>, width: f32, color: Color32) -> egui::Response {
+    let (rect, response) = ui.allocate_exact_size(Vec2::new(width, 6.0), Sense::hover());
+    let value = done.map_or(0.0, |d| d.clamp(0.0, 1.0));
+    response.widget_info(|| {
+        let mut info = egui::WidgetInfo::new(egui::Role::ProgressIndicator);
+        info.value = done.map(|_| f64::from(value));
+        info
+    });
+    if !ui.is_rect_visible(rect) {
+        return response;
+    }
+    let painter = ui.painter().with_clip_rect(rect.intersect(ui.clip_rect()));
+    painter.rect_filled(rect, 3.0, ui.visuals().widgets.inactive.bg_fill);
+    match done {
+        Some(_) => {
+            if value > 0.0 {
+                let mut filled = rect;
+                filled.set_width((rect.width() * value).max(rect.height()));
+                painter.rect_filled(filled, 3.0, color);
+            }
+        }
+        None => {
+            let time = ui.input(|i| i.time) as f32;
+            let piece = rect.width() * 0.3;
+            let left = rect.left() - piece + (time * 0.7).fract() * (rect.width() + piece);
+            painter.rect_filled(egui::Rect::from_min_size(egui::pos2(left, rect.top()), Vec2::new(piece, rect.height())), 3.0, color);
+            ui.ctx().request_repaint();
+        }
+    }
+    response
+}
+
+/// Small pictures drawn with lines, for those the icon font does not have.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Glyph {
+    Download,
+    Upgrade,
+    Check,
+    Warning,
+}
+
+/// Draws a glyph into a square of `size` around `center`.
+pub fn draw_glyph(painter: &egui::Painter, glyph: Glyph, center: egui::Pos2, size: f32, color: Color32) {
+    let s = size / 16.0;
+    let stroke = Stroke::new(1.6 * s.max(0.8), color);
+    let at = |x: f32, y: f32| center + Vec2::new(x * s, y * s);
+    let line = |points: &[(f32, f32)]| {
+        let points = points.iter().map(|&(x, y)| at(x, y)).collect();
+        painter.add(egui::Shape::line(points, stroke));
+    };
+    match glyph {
+        Glyph::Download => {
+            line(&[(0.0, -6.0), (0.0, 3.0)]);
+            line(&[(-4.0, -0.5), (0.0, 3.5), (4.0, -0.5)]);
+            line(&[(-5.0, 6.0), (5.0, 6.0)]);
+        }
+        Glyph::Upgrade => {
+            line(&[(0.0, 6.0), (0.0, -4.0)]);
+            line(&[(-4.5, 0.5), (0.0, -4.5), (4.5, 0.5)]);
+        }
+        Glyph::Check => line(&[(-5.0, 0.5), (-1.5, 4.0), (5.5, -4.0)]),
+        Glyph::Warning => {
+            painter.circle_stroke(center, 7.0 * s, stroke);
+            line(&[(0.0, -3.8), (0.0, 1.0)]);
+            painter.circle_filled(at(0.0, 3.6), 1.0 * s.max(0.8), color);
+        }
+    }
+}
+
+/// A glyph on a soft round spot of its own color, as in the top of the update note.
+pub fn glyph_badge(ui: &mut egui::Ui, glyph: Glyph, color: Color32) {
+    let (rect, _) = ui.allocate_exact_size(Vec2::splat(22.0), Sense::hover());
+    if glyph != Glyph::Warning {
+        ui.painter().circle_filled(rect.center(), 11.0, color.gamma_multiply(0.18));
+    }
+    draw_glyph(ui.painter(), glyph, rect.center(), 14.0, color);
+}
+
+/// A short mark along the left edge of `rect`, in the color of what it is about.
+pub fn edge_mark(painter: &egui::Painter, rect: egui::Rect, color: Color32, radius: u8) {
+    let mark = egui::Rect::from_min_size(rect.min, Vec2::new(3.0, rect.height()));
+    painter.rect_filled(mark, CornerRadius { nw: radius, sw: radius, ne: 0, se: 0 }, color);
+}
+
 /// A borderless icon button that shows a background only under the pointer.
 pub fn icon_button(ui: &mut egui::Ui, glyph: &str, label: &str, enabled: bool) -> egui::Response {
     let sense = if enabled { Sense::click() } else { Sense::hover() };
@@ -467,6 +557,9 @@ mod tests {
             for text in [p.command, p.argument, p.math] {
                 assert!(contrast(text, p.editor) >= 4.5, "dark={dark} {text:?}: {}", contrast(text, p.editor));
             }
+            // The filled part of a progress bar stands out from the rest of it (3:1 for non-text parts).
+            assert!(contrast(p.accent_fg, p.selected) >= 3.0, "dark={dark}: {}", contrast(p.accent_fg, p.selected));
+            assert!(contrast(p.accent_fg, p.raised) >= 3.0, "dark={dark}: {}", contrast(p.accent_fg, p.raised));
             assert!(contrast(p.comment, p.editor) >= 3.0);
         }
     }

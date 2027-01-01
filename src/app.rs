@@ -102,6 +102,8 @@ pub struct App {
     pub tex_version: Arc<OnceLock<String>>,
     pub cursor: (usize, usize),
     pub toast: Option<(String, bool, Instant)>,
+    /// What the Retry button of the toast does, if it has one.
+    pub toast_retry: Option<TopAction>,
     pub show_about: bool,
     pub update_rx: Option<Receiver<Option<String>>>,
     pub update_check_rx: Option<Receiver<Result<Option<String>, String>>>,
@@ -109,6 +111,8 @@ pub struct App {
     pub show_update: bool,
     pub update_status: update::Status,
     pub update_job: Option<(Receiver<update::Event>, Arc<std::sync::atomic::AtomicBool>)>,
+    /// How fast the update is downloading.
+    pub update_speed: Option<update::Speed>,
     #[cfg(test)]
     pub test_install_kind: Option<update::InstallKind>,
     /// Where the colors are between the light (0) and dark (1) theme.
@@ -213,6 +217,7 @@ impl App {
             tex_version,
             cursor: (1, 1),
             toast: None,
+            toast_retry: None,
             show_about: false,
             update_rx: None,
             update_check_rx: None,
@@ -220,6 +225,7 @@ impl App {
             show_update: false,
             update_status: update::Status::Idle,
             update_job: None,
+            update_speed: None,
             #[cfg(test)]
             test_install_kind: None,
             darkness,
@@ -390,6 +396,7 @@ impl App {
         self.compile_stop.request();
         self.show_update = true;
         self.update_status = update::Status::Downloading { version: version.clone(), downloaded: 0, total: None };
+        self.update_speed = Some(update::Speed::new(Instant::now()));
         let stop = Arc::new(std::sync::atomic::AtomicBool::new(false));
         let stop_bg = stop.clone();
         let (tx, rx) = mpsc::channel();
@@ -436,7 +443,7 @@ impl App {
                 Err(message) => {
                     self.update_status = update::Status::CheckFailed(message.clone());
                     if !self.show_about {
-                        self.toast(message, true);
+                        self.toast_with_retry(message, TopAction::CheckUpdates);
                     }
                 }
             }
@@ -447,6 +454,9 @@ impl App {
             while let Ok(event) = rx.try_recv() {
                 match event {
                     update::Event::Progress { downloaded, total } => {
+                        if let Some(speed) = self.update_speed.as_mut() {
+                            speed.sample(Instant::now(), downloaded);
+                        }
                         if let Some(version) = self.update.clone() {
                             self.update_status = update::Status::Downloading { version, downloaded, total };
                         }
@@ -474,6 +484,7 @@ impl App {
         }
         if finished {
             self.update_job = None;
+            self.update_speed = None;
         }
         if let Some(kind) = relaunch {
             if !self.save_active() {
@@ -509,6 +520,13 @@ impl App {
 
     pub fn toast(&mut self, msg: impl Into<String>, err: bool) {
         self.toast = Some((msg.into(), err, Instant::now()));
+        self.toast_retry = None;
+    }
+
+    /// An error message with a Retry button that does `action` again.
+    pub fn toast_with_retry(&mut self, msg: impl Into<String>, action: TopAction) {
+        self.toast(msg, true);
+        self.toast_retry = Some(action);
     }
 
     pub fn save_active(&mut self) -> bool {
@@ -545,7 +563,7 @@ impl App {
                     let copy = store::rescue(&p.root, &rel, &std::process::id().to_string(), p.buffer.as_bytes());
                     let copy = copy.map_or(String::new(), |c| t!(" Your text is kept in {path}", path = c.display()));
                     let msg = t!("Could not save {name}: {reason}.{copy}", name = rel, reason = store::reason(&e), copy);
-                    self.toast(msg, true);
+                    self.toast_with_retry(msg, TopAction::Save);
                     return false;
                 }
             }

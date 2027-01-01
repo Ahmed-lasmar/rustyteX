@@ -133,8 +133,9 @@ fn update_banner_shows_states_and_about_checks_updates() {
     ui.state_mut().update_status =
         update::Status::Downloading { version: "9.9.9".into(), downloaded: 50 * 1024 * 1024, total: Some(200 * 1024 * 1024) };
     ui.run_steps(5);
-    assert!(ui.query_by_label("Downloading rustyteX 9.9.9…").is_some());
+    assert!(ui.query_by_label("Updating to 9.9.9").is_some());
     assert!(ui.query_by_role_and_label(Role::Button, "Cancel").is_some());
+    assert!(ui.query_by_label_contains("25% · 52 of 210 MB").is_some());
 
     // Installing state shows status label.
     ui.state_mut().update_status = update::Status::Installing("9.9.9".into());
@@ -145,6 +146,7 @@ fn update_banner_shows_states_and_about_checks_updates() {
     ui.state_mut().update_status = update::Status::Failed { version: "9.9.9".into(), message: "Network lost".into() };
     ui.run_steps(5);
     assert!(ui.query_by_label("Network lost").is_some());
+    assert!(ui.query_by_label("Update failed").is_some());
     assert!(ui.query_by_role_and_label(Role::Button, "Try again").is_some());
     assert!(ui.query_by_role_and_label(Role::Button, "Download").is_some());
 
@@ -160,6 +162,45 @@ fn update_banner_shows_states_and_about_checks_updates() {
     assert!(ui.query_by_role_and_label(Role::Button, "Check for updates").is_some());
     ui.get_by_label("Close").click();
     ui.run_steps(3);
+    let _ = fs::remove_dir_all(dir);
+}
+
+#[test]
+fn update_banner_keeps_cancel_in_a_narrow_window() {
+    let (dir, mut ui) = open_app("update-narrow");
+    ui.state_mut().test_install_kind = Some(update::InstallKind::LinuxDeb);
+    ui.state_mut().update = Some("3.1.5".into());
+    ui.state_mut().show_update = true;
+    ui.state_mut().update_status =
+        update::Status::Downloading { version: "3.1.5".into(), downloaded: 51_200_000, total: Some(247_000_000) };
+    ui.set_size(vec2(555.0, 400.0));
+    ui.run_steps(10);
+    let cancel = ui.get_by_role_and_label(Role::Button, "Cancel").rect();
+    assert!(cancel.right() <= 555.0 && cancel.left() >= 0.0, "Cancel is outside the window: {cancel:?}");
+    // Hiding the note keeps the download going, with its progress in the status bar.
+    ui.get_by_label("Hide").click();
+    ui.run_steps(30);
+    assert!(ui.query_by_label("Updating to 3.1.5").is_none());
+    ui.get_by_role_and_label(Role::Button, "Update 20%").click();
+    ui.run_steps(30);
+    assert!(ui.query_by_label("Updating to 3.1.5").is_some());
+    let _ = fs::remove_dir_all(dir);
+}
+
+#[test]
+fn error_toast_can_retry() {
+    let (dir, mut ui) = open_app("toast-retry");
+    ui.state_mut().toast_with_retry("Could not check", TopAction::About);
+    ui.run_steps(30);
+    assert!(!ui.state().show_about);
+    ui.get_by_label("Retry").click();
+    ui.run_steps(5);
+    assert!(ui.state().show_about, "Retry runs the action again");
+    assert!(ui.state().toast.is_none());
+    // A toast without a way to retry has no button.
+    ui.state_mut().toast("Saved", false);
+    ui.run_steps(30);
+    assert!(ui.query_by_label("Retry").is_none());
     let _ = fs::remove_dir_all(dir);
 }
 
