@@ -43,6 +43,7 @@ jobs:
       # Link the C runtime statically so no Visual C++ redistributable is needed.
       RUSTFLAGS: -C target-feature=+crt-static
       TINYTEX_SHA256: 4637f6112755e605ff26c2144e64b3e2642148d9d294838e493ab812c047811b
+      TLGPG_SHA256: 07d37d9fcb2876851f2acbe6247cabfb95e1c18e4bc75f6b2d654b0ce714c881
     defaults:
       run:
         shell: bash
@@ -58,20 +59,26 @@ jobs:
           echo "$TINYTEX_SHA256 *tinytex.exe" | sha256sum -c
           ./tinytex.exe -y > /dev/null
           rm tinytex.exe
+          curl -sSfL --proto '=https' --proto-redir '=https' --retry 3 -o tlgpg.tar.xz "https://www.texlive.info/tlgpg/archive/tlgpg.windows.tar.xz"
+          echo "$TLGPG_SHA256 *tlgpg.tar.xz" | sha256sum -c
+          tar -xJf tlgpg.tar.xz -C TinyTeX tlpkg/installer/gpg/gpg.exe tlpkg/installer/gpg/iconv.dll
+          rm tlgpg.tar.xz
       - name: Add common LaTeX packages
         shell: pwsh
         run: |
+          $gpgBin = (Resolve-Path 'dist-tex/TinyTeX/tlpkg/installer/gpg/gpg.exe').Path
           $env:PATH = "$PWD/dist-tex/TinyTeX/bin/windows;$env:PATH"
           $env:TEXLIVE_DOWNLOADER = 'curl'
+          $env:TL_GNUPG = $gpgBin
           curl.exe -sSfL --proto '=https' --proto-redir '=https' --retry 3 -o texlive.asc https://www.tug.org/texlive/files/texlive.asc
           if ($LASTEXITCODE -ne 0) { throw 'Failed to fetch texlive.asc' }
           $gpgHome = '.tl-gpg-check'
           Remove-Item -Recurse -Force $gpgHome -ErrorAction SilentlyContinue
           New-Item -ItemType Directory $gpgHome | Out-Null
           try {
-            gpg --homedir $gpgHome --batch --quiet --import texlive.asc
+            & $gpgBin --homedir $gpgHome --batch --quiet --import texlive.asc
             if ($LASTEXITCODE -ne 0) { throw 'gpg import failed' }
-            $keys = gpg --homedir $gpgHome --list-keys --with-fingerprint --with-colons
+            $keys = & $gpgBin --homedir $gpgHome --list-keys --with-fingerprint --with-colons
             if ($LASTEXITCODE -ne 0) { throw 'gpg list-keys failed' }
           } finally {
             Remove-Item -Recurse -Force $gpgHome -ErrorAction SilentlyContinue
@@ -95,10 +102,11 @@ jobs:
       # installed in the user's folder. Windows reads these files next to a program.
       - name: Let TeX use all letters in file names
         run: |
-          for program in dist-tex/TinyTeX/bin/windows/*.exe; do
+          for program in dist-tex/TinyTeX/bin/windows/*.exe dist-tex/TinyTeX/tlpkg/installer/gpg/*.exe; do
             grep -qa '<assembly' "$program" || cp packaging/utf8.manifest "$program.manifest"
           done
           test -f dist-tex/TinyTeX/bin/windows/xelatex.exe.manifest
+          test -f dist-tex/TinyTeX/tlpkg/installer/gpg/gpg.exe.manifest
       - run: TEXBIN="$(cygpath -w "$PWD/dist-tex/TinyTeX/bin/windows")" bash .github/test.sh
       - run: cargo build --release --locked
       - run: cargo install cargo-about@0.9.3 --locked --features cli
@@ -156,6 +164,7 @@ jobs:
           $app = "$env:LOCALAPPDATA/Programs/rustyteX"
           if (-not (Test-Path "$app/rustytex.exe")) { throw 'rustytex.exe was not installed' }
           if (-not (Test-Path "$app/resources/TinyTeX/bin/windows/xelatex.exe")) { throw 'TeX was not installed' }
+          if (-not (Test-Path "$app/resources/TinyTeX/tlpkg/installer/gpg/gpg.exe")) { throw 'gpg was not installed' }
           $command = (Get-ItemProperty 'HKCU:/Software/Classes/rustyteX.tex/shell/open/command').'(default)'
           if ($command -notlike '*rustytex.exe*') { throw "Wrong file association: $command" }
           $p = Start-Process "$app/rustytex.exe" -ArgumentList '--version' -Wait -PassThru
@@ -171,6 +180,9 @@ jobs:
       - name: Install missing LaTeX packages from the app
         shell: bash
         run: |
+          # Like a normal Windows PC without Git's gpg in PATH.
+          PATH="/c/Windows/System32:/c/Windows:/c/Windows/System32/Wbem"
+          ! command -v gpg && ! command -v gpg2
           "$APP/tests.exe" --ignored installs --nocapture
       - name: Use everything as somebody with an accent in the name
         run: |
@@ -181,6 +193,8 @@ jobs:
       - shell: bash
         run: |
           export TEMP="$ACCENT/Temp" TMP="$ACCENT/Temp" LOCALAPPDATA="$ACCENT/AppData"
+          PATH="/c/Windows/System32:/c/Windows:/c/Windows/System32/Wbem"
+          ! command -v gpg && ! command -v gpg2
           "$ACCENT/rustyteX/tests.exe" compile::
           "$ACCENT/rustyteX/resources/TinyTeX/bin/windows/tlmgr.bat" remove --force chemfig
           "$ACCENT/rustyteX/tests.exe" --ignored installs --nocapture

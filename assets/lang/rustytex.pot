@@ -676,6 +676,18 @@ msgstr ""
 msgid "Nothing found"
 msgstr ""
 
+#: src/compile/bibliography.rs
+msgid "The bibliography {name} was skipped, because rustyteX only reads local files. Save a copy on your computer instead."
+msgstr ""
+
+#: src/compile/bibliography.rs
+msgid "The bibliography {name} was skipped, because shared projects can only use files inside the project folder. Copy it into the project folder to use it here."
+msgstr ""
+
+#: src/compile/bibliography.rs
+msgid "The bibliography {name} was skipped, because it is too large. Split it into smaller .bib files."
+msgstr ""
+
 #: src/compile/tex.rs
 msgid "LaTeX crashed. Try again, or undo your last change."
 msgstr ""

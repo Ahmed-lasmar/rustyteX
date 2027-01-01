@@ -272,8 +272,8 @@ fn compile_once(
         let mut new_bibliography = false;
         if bib_input.as_ref() != Some(&input) {
             bib_input = Some(input);
-            if let Some(log) = run_bibliography(texbin, project, out_dir, &job, stop) {
-                if log.lines().any(|line| own_message(line).is_some()) {
+            if let Some(log) = run_bibliography(texbin, project, out_dir, &job, folder.shared, stop) {
+                if log.lines().any(|line| own_message(line).is_some_and(|(stopped, _)| !stopped.is_empty())) {
                     // It did not run, so it has to next time.
                     bib_input = None;
                 }

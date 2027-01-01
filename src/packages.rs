@@ -124,8 +124,15 @@ fn has_curl() -> bool {
         })
 }
 
-fn macos_gpg(texbin: &Path) -> Option<PathBuf> {
-    if !cfg!(target_os = "macos") || std::env::var_os("TL_GNUPG").is_some() {
+fn texlive_gpg(texbin: &Path) -> Option<PathBuf> {
+    if std::env::var_os("TL_GNUPG").is_some() {
+        return None;
+    }
+    if cfg!(windows) {
+        let bundled = texbin.parent().and_then(Path::parent).map(|root| root.join("tlpkg/installer/gpg/gpg.exe"))?;
+        return bundled.is_file().then_some(bundled);
+    }
+    if !cfg!(target_os = "macos") {
         return None;
     }
     let in_path = std::env::var_os("PATH").is_some_and(|p| {
@@ -167,7 +174,7 @@ fn run(program: &Path, args: &[&str], texbin: Option<&Path>) -> Result<(bool, St
         if let Some(texbin) = texbin {
             // Never let tlmgr fall back to wget, which does not verify server identity in some builds.
             command.env("TEXLIVE_DOWNLOADER", "curl");
-            if let Some(gpg) = macos_gpg(texbin) {
+            if let Some(gpg) = texlive_gpg(texbin) {
                 command.env("TL_GNUPG", gpg);
             }
         }
