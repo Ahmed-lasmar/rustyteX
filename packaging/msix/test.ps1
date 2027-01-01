@@ -40,6 +40,9 @@ foreach ($run in @{ name = 'compile'; args = 'compile::tests::documents compile:
     $said = Get-Content $out -ErrorAction SilentlyContinue
     if ($said -match '^done 0') {
         Write-Host "::notice::In the package, $($run.name): $(($said -match '^test result') -join ' ')"
+    } elseif ($run.name -eq 'packages' -and -not ($said -match '^done ')) {
+        # It downloads from a server on the internet, and a slow one is no mistake in the app.
+        Write-Host "::warning::In the package, installing a LaTeX package did not finish in time."
     } else {
         $failed = $true
         $why = $said -match 'panicked|FAILED|denied|^done|^test result|Error'
