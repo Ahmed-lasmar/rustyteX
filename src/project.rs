@@ -61,6 +61,8 @@ pub struct Config {
     pub files_ratio: f32,
     /// Share of the remaining workspace width given to the PDF preview.
     pub pdf_ratio: f32,
+    /// Plugin IDs disabled by the user (kept on disk until removed).
+    pub disabled_plugins: HashSet<String>,
 }
 
 impl Default for Config {
@@ -83,6 +85,7 @@ impl Default for Config {
             maximized: false,
             files_ratio: DEFAULT_FILES_RATIO,
             pdf_ratio: DEFAULT_PDF_RATIO,
+            disabled_plugins: HashSet::new(),
         }
     }
 }
@@ -112,6 +115,7 @@ const WINDOW_SIZE: &str = "window=";
 const WINDOW_MAXIMIZED: &str = "window-maximized";
 const FILES_RATIO: &str = "files-ratio=";
 const PDF_RATIO: &str = "pdf-ratio=";
+const DISABLED_PLUGINS: &str = "disabled-plugins=";
 
 fn parse_window_size(value: &str) -> Option<(f32, f32)> {
     let (w, h) = value.trim().split_once('x')?;
@@ -169,6 +173,12 @@ pub fn parse_config(text: &str) -> Config {
     }
     let language = text.lines().find_map(|l| Language::from_code(l.trim().strip_prefix(SPELLING)?));
     cfg.spelling = language.unwrap_or(cfg.spelling);
+    cfg.disabled_plugins = setting(DISABLED_PLUGINS)
+        .split(',')
+        .map(str::trim)
+        .filter(|id| crate::plugins::manifest::valid_id(id))
+        .map(str::to_owned)
+        .collect();
     let mut projs: Vec<PathBuf> = lines
         .map(str::trim)
         .filter(|l| {
@@ -187,6 +197,7 @@ pub fn parse_config(text: &str) -> Config {
                 && !l.starts_with(WINDOW_SIZE)
                 && !l.starts_with(FILES_RATIO)
                 && !l.starts_with(PDF_RATIO)
+                && !l.starts_with(DISABLED_PLUGINS)
         })
         .map(PathBuf::from)
         .collect();
@@ -280,6 +291,11 @@ pub fn format_config(cfg: &Config) -> String {
     }
     if (cfg.pdf_ratio - DEFAULT_PDF_RATIO).abs() > 0.001 {
         out.push_str(&format!("{PDF_RATIO}{:.4}\n", cfg.pdf_ratio.clamp(0.20, 0.78)));
+    }
+    if !cfg.disabled_plugins.is_empty() {
+        let mut ids: Vec<&str> = cfg.disabled_plugins.iter().map(String::as_str).collect();
+        ids.sort_unstable();
+        out.push_str(&format!("{DISABLED_PLUGINS}{}\n", ids.join(",")));
     }
     out
 }
@@ -778,5 +794,18 @@ mod tests {
         assert!((minimal.files_ratio - DEFAULT_FILES_RATIO).abs() < 0.001);
         assert!((minimal.pdf_ratio - DEFAULT_PDF_RATIO).abs() < 0.001);
         assert!(minimal.last_project.is_none());
+    }
+
+    #[test]
+    fn config_filters_disabled_plugins_from_recent() {
+        let mut cfg = Config::default();
+        cfg.disabled_plugins.insert("pfe-starter".to_owned());
+        cfg.disabled_plugins.insert("academic-starter".to_owned());
+        let saved = format_config(&cfg);
+        assert!(saved.contains("disabled-plugins=academic-starter,pfe-starter\n"), "{saved}");
+        let parsed = parse_config(&saved);
+        assert_eq!(parsed.disabled_plugins, cfg.disabled_plugins);
+        assert!(parsed.last_project.is_none());
+        assert!(parsed.recent.is_empty());
     }
 }

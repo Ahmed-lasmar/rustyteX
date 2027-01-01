@@ -85,6 +85,12 @@ impl App {
             let current = if self.cfg.spelling == language { t!("current") } else { "" };
             add(&t!("Spelling: {language}", language = language.label()), current, TopAction::Spelling(language));
         }
+        for dict in self.plugins.enabled_dictionaries(&self.cfg.disabled_plugins) {
+            let lang = Language::Plugin(dict.code.clone());
+            let current = if self.cfg.spelling == lang { t!("current") } else { "" };
+            add(&t!("Spelling: {language}", language = dict.name), current, TopAction::Spelling(lang));
+        }
+        add(t!("Manage plugins"), "", TopAction::ManagePlugins);
         add(t!("Larger editor text"), "", TopAction::FontSize(1.0));
         add(t!("Smaller editor text"), "", TopAction::FontSize(-1.0));
         add(t!("New project"), "", TopAction::NewProject);

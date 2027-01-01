@@ -25,6 +25,14 @@ msgid "Press F11 or Esc to leave focus mode"
 msgstr ""
 
 #: src/app/actions.rs
+msgid "Plugin installed."
+msgstr ""
+
+#: src/app/actions.rs src/plugins.rs src/plugins/download.rs
+msgid "Download cancelled."
+msgstr ""
+
+#: src/app/actions.rs
 msgid "The rest of the document is still being compiled. Try again in a moment."
 msgstr ""
 
@@ -284,6 +292,78 @@ msgstr ""
 msgid "Close"
 msgstr ""
 
+#: src/app/dialogs.rs src/macos_menu.rs src/view.rs
+msgid "Plugins"
+msgstr ""
+
+#: src/app/dialogs.rs
+msgid "Optional template and spell-check dictionary packs downloaded from GitHub Releases (SHA-256 verified)."
+msgstr ""
+
+#: src/app/dialogs.rs
+msgid "Loading plugin catalog…"
+msgstr ""
+
+#: src/app/dialogs.rs
+msgid "No plugins found yet. Click Refresh to check online or Install from ZIP… to add one offline."
+msgstr ""
+
+#: src/app/dialogs.rs
+msgid "Source"
+msgstr ""
+
+#: src/app/dialogs.rs
+msgid "Remove"
+msgstr ""
+
+#: src/app/dialogs.rs
+msgid "Enable"
+msgstr ""
+
+#: src/app/dialogs.rs
+msgid "Disable"
+msgstr ""
+
+#: src/app/dialogs.rs src/tools.rs
+msgid "Install"
+msgstr ""
+
+#: src/app/dialogs.rs src/tools.rs
+msgid "Installing…"
+msgstr ""
+
+#: src/app/dialogs.rs src/sync.rs
+msgid "Downloading…"
+msgstr ""
+
+#: src/app/dialogs.rs
+msgid "Install from ZIP…"
+msgstr ""
+
+#: src/app/dialogs.rs
+msgid "Open plugins folder"
+msgstr ""
+
+#: src/app/dialogs.rs
+msgid "Refresh"
+msgstr ""
+
+#: src/app/dialogs.rs
+msgid "Browse online"
+msgstr ""
+
+#: src/app/dialogs.rs
+msgid "Plugin removed."
+msgstr ""
+
+#: src/app/dialogs.rs
+msgid "Install plugin ZIP"
+msgstr ""
+
+#: src/app/dialogs.rs
+msgid "Installed {name}."
+msgstr ""
+
 #: src/app.rs
 msgid "Ready"
 msgstr ""
@@ -424,7 +504,7 @@ msgstr ""
 msgid "{name} cannot be saved, because {reason}"
 msgstr ""
 
-#: src/archive.rs
+#: src/archive.rs src/plugins/download.rs
 msgid "it is empty"
 msgstr ""
 
@@ -638,6 +718,10 @@ msgstr ""
 
 #: src/commands.rs
 msgid "Spelling: {language}"
+msgstr ""
+
+#: src/commands.rs
+msgid "Manage plugins"
 msgstr ""
 
 #: src/commands.rs src/macos_menu.rs src/view.rs
@@ -1739,6 +1823,10 @@ msgid "View"
 msgstr ""
 
 #: src/macos_menu.rs src/view.rs
+msgid "Manage plugins…"
+msgstr ""
+
+#: src/macos_menu.rs src/view.rs
 msgid "Report a problem…"
 msgstr ""
 
@@ -1864,6 +1952,110 @@ msgstr ""
 
 #: src/placement.rs
 msgid "Choose parent folder"
+msgstr ""
+
+#: src/plugins/download.rs
+msgid "The downloaded plugin was damaged. Try again."
+msgstr ""
+
+#: src/plugins/download.rs
+msgid "Only HTTPS plugin catalog URLs are allowed."
+msgstr ""
+
+#: src/plugins/download.rs
+msgid "Could not load the plugin catalog: {reason}."
+msgstr ""
+
+#: src/plugins/download.rs
+msgid "Could not load the plugin catalog. Check your internet connection and try again."
+msgstr ""
+
+#: src/plugins/download.rs
+msgid "Could not load the plugin catalog: {detail}."
+msgstr ""
+
+#: src/plugins/download.rs
+msgid "Could not prepare a folder for the plugin: {reason}."
+msgstr ""
+
+#: src/plugins/download.rs
+msgid "Could not download the plugin: {reason}."
+msgstr ""
+
+#: src/plugins/download.rs
+msgid "Could not download the plugin. Check your internet connection and try again."
+msgstr ""
+
+#: src/plugins/download.rs
+msgid "Could not download the plugin: {detail}."
+msgstr ""
+
+#: src/plugins/download.rs
+msgid "Could not install {name}: {why}."
+msgstr ""
+
+#: src/plugins/download.rs
+msgid "it is not a valid ZIP archive"
+msgstr ""
+
+#: src/plugins/download.rs
+msgid "it is damaged or incomplete"
+msgstr ""
+
+#: src/plugins.rs src/plugins/download.rs
+msgid "Could not create the plugins folder: {reason}."
+msgstr ""
+
+#: src/plugins/download.rs
+msgid "it is missing plugin.txt"
+msgstr ""
+
+#: src/plugins/download.rs
+msgid "Could not install the plugin: {reason}."
+msgstr ""
+
+#: src/plugins/download.rs
+msgid "it contains a link that is not allowed"
+msgstr ""
+
+#: src/plugins/download.rs
+msgid "it contains an unverified program"
+msgstr ""
+
+#: src/plugins/download.rs
+msgid "it has too many files"
+msgstr ""
+
+#: src/plugins/download.rs
+msgid "it is too large"
+msgstr ""
+
+#: src/plugins/download.rs
+msgid "it contains an unsafe path"
+msgstr ""
+
+#: src/plugins/manifest.rs
+msgid "Asset pack"
+msgstr ""
+
+#: src/plugins/manifest.rs
+msgid "This plugin requires a newer version of rustyteX."
+msgstr ""
+
+#: src/plugins.rs src/plugins/manifest.rs
+msgid "The plugin id is missing or invalid."
+msgstr ""
+
+#: src/plugins/manifest.rs
+msgid "The plugin manifest is missing a name."
+msgstr ""
+
+#: src/plugins.rs
+msgid "There is no place for plugins."
+msgstr ""
+
+#: src/plugins.rs
+msgid "Could not remove the plugin: {reason}."
 msgstr ""
 
 #: src/preview.rs
@@ -2182,6 +2374,10 @@ msgstr ""
 
 #: src/spell.rs
 msgid "Off"
+msgstr ""
+
+#: src/spell.rs
+msgid "Plugin dictionary"
 msgstr ""
 
 #: src/store.rs
@@ -2633,10 +2829,6 @@ msgid "Clone"
 msgstr ""
 
 #: src/sync.rs
-msgid "Downloading…"
-msgstr ""
-
-#: src/sync.rs
 msgid "This folder already exists: {folder}"
 msgstr ""
 
@@ -2900,16 +3092,8 @@ msgstr ""
 msgid "This document needs {name}"
 msgstr ""
 
-#: src/tools.rs
-msgid "Installing…"
-msgstr ""
-
 #: src/tools.rs src/view/welcome.rs
 msgid "Try again"
-msgstr ""
-
-#: src/tools.rs
-msgid "Install"
 msgstr ""
 
 #: src/tools.rs

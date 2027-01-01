@@ -48,6 +48,7 @@ pub struct MenuState {
     pub dark: bool,
     pub language: String,
     pub spelling: Language,
+    pub extra_dicts: Vec<(String, String)>,
     pub recent: Vec<PathBuf>,
     pub git_host: git::Host,
 }
@@ -310,11 +311,23 @@ pub fn sync(ctx: &egui::Context, state: &MenuState) {
 
     let spell_menu = NSMenu::new(mtm);
     for language in Language::ALL {
-        let item = action_item(mtm, &target, &mut actions, language.label(), "", MenuEvent::Action(TopAction::Spelling(language)), true);
+        let item =
+            action_item(mtm, &target, &mut actions, language.label(), "", MenuEvent::Action(TopAction::Spelling(language.clone())), true);
         if state.spelling == language {
             item.setState(1);
         }
         spell_menu.addItem(&item);
+    }
+    if !state.extra_dicts.is_empty() {
+        spell_menu.addItem(&NSMenuItem::separatorItem(mtm));
+        for (code, name) in &state.extra_dicts {
+            let lang = Language::Plugin(code.clone());
+            let item = action_item(mtm, &target, &mut actions, name, "", MenuEvent::Action(TopAction::Spelling(lang.clone())), true);
+            if state.spelling == lang {
+                item.setState(1);
+            }
+            spell_menu.addItem(&item);
+        }
     }
     add_submenu(mtm, &view_menu, t!("Spelling"), &spell_menu);
 
@@ -332,6 +345,19 @@ pub fn sync(ctx: &egui::Context, state: &MenuState) {
         true,
     ));
     add_submenu(mtm, &main_menu, t!("View"), &view_menu);
+
+    // Plugins menu
+    let plugins_menu = NSMenu::new(mtm);
+    plugins_menu.addItem(&action_item(
+        mtm,
+        &target,
+        &mut actions,
+        t!("Manage plugins…"),
+        "",
+        MenuEvent::Action(TopAction::ManagePlugins),
+        true,
+    ));
+    add_submenu(mtm, &main_menu, t!("Plugins"), &plugins_menu);
 
     // Help menu
     let help_menu = NSMenu::new(mtm);

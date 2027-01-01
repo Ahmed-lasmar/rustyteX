@@ -44,6 +44,7 @@ pub enum TopAction {
     Git,
     Clone,
     Share,
+    ManagePlugins,
 }
 
 impl App {
@@ -53,7 +54,7 @@ impl App {
                 self.dialog = Dialog::NewProject {
                     name: String::new(),
                     placement: crate::placement::PlacementPicker::new(&self.cfg, ""),
-                    gallery: view::Gallery::new("article"),
+                    gallery: view::Gallery::with_extra("article", self.plugins.enabled_templates(&self.cfg.disabled_plugins)),
                     error: None,
                     first: true,
                 };
@@ -170,9 +171,43 @@ impl App {
             TopAction::Share => self.dialog = Dialog::Share(share::ShareForm::new(&self.cfg)),
             TopAction::Git => self.open_git(ctx),
             TopAction::Clone => self.dialog = Dialog::Clone(sync::CloneForm::new(&self.cfg)),
+            TopAction::ManagePlugins => {
+                self.dialog = Dialog::Plugins;
+                if !cfg!(test) && !self.plugins.fetched_once {
+                    let ctx_bg = ctx.clone();
+                    self.plugins.refresh_catalog(false, move || ctx_bg.request_repaint());
+                }
+            }
             TopAction::Quit => {
                 save_config(&self.cfg);
                 ctx.send_viewport_cmd(egui::ViewportCommand::Close);
+            }
+        }
+    }
+
+    pub fn poll_plugins(&mut self, ctx: &egui::Context) {
+        if let Some(result) = self.plugins.poll_catalog() {
+            match result {
+                Ok(_) => ctx.request_repaint(),
+                Err((msg, true)) => self.toast(msg, true),
+                Err((_, false)) => {}
+            }
+        }
+        if let Some(result) = self.plugins.poll() {
+            match result {
+                Ok(id) => {
+                    self.cfg.disabled_plugins.remove(&id);
+                    self.language_for = None;
+                    save_config(&self.cfg);
+                    self.toast(t!("Plugin installed."), false);
+                    ctx.request_repaint();
+                }
+                Err(msg) => {
+                    if msg != t!("Download cancelled.") {
+                        self.toast(msg, true);
+                    }
+                    ctx.request_repaint();
+                }
             }
         }
     }

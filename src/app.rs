@@ -162,6 +162,7 @@ pub struct App {
     pub git: sync::GitPanel,
     pub share: Option<share::Share>,
     pub packages: tools::Packages,
+    pub plugins: plugins::Manager,
     /// The picture shown instead of the text, relative to the project.
     pub picture: Option<String>,
     pub pictures: visual::Images,
@@ -263,6 +264,7 @@ impl App {
             git: Default::default(),
             share: None,
             packages: Default::default(),
+            plugins: plugins::Manager::default(),
             busy: None,
             picture: None,
             pictures: Default::default(),
@@ -888,22 +890,50 @@ impl App {
 
     /// Loads the dictionary for the language of the document.
     pub fn update_spelling(&mut self, ctx: &egui::Context) {
-        let language = match self.cfg.spelling {
+        let language = match self.cfg.spelling.clone() {
             _ if self.project.is_none() => return,
             Language::Auto => {
                 if self.language_for != Some(self.revision) && !self.project.as_ref().is_some_and(|p| p.stale) {
                     self.language_for = Some(self.revision);
                     let project = self.project.as_ref();
-                    // The packages may be in a file that the document includes.
-                    let french = project.is_some_and(|p| p.document().is_some_and(|d| latex::is_french(&p.index, &d)));
-                    self.document_language = if french { Language::French } else { Language::English };
+                    let dicts = self.plugins.enabled_dictionaries(&self.cfg.disabled_plugins);
+                    let mut matched = None;
+                    if let Some(p) = project.filter(|_| !dicts.is_empty()) {
+                        if let Some(doc) = p.document() {
+                            if p.active.as_deref() == Some(doc.as_str()) {
+                                matched = plugins::detect_doc_dict(&p.buffer, &dicts).map(|d| Language::Plugin(d.code.clone()));
+                            } else if let Ok(text) = read_text(&p.root.join(&doc)) {
+                                matched = plugins::detect_doc_dict(&text, &dicts).map(|d| Language::Plugin(d.code.clone()));
+                            }
+                        }
+                        if matched.is_none() && !p.buffer.is_empty() {
+                            matched = plugins::detect_doc_dict(&p.buffer, &dicts).map(|d| Language::Plugin(d.code.clone()));
+                        }
+                    }
+                    self.document_language = if let Some(lang) = matched {
+                        lang
+                    } else {
+                        // The packages may be in a file that the document includes.
+                        let french = project.is_some_and(|p| p.document().is_some_and(|d| latex::is_french(&p.index, &d)));
+                        if french {
+                            Language::French
+                        } else {
+                            Language::English
+                        }
+                    };
                 }
-                self.document_language
+                self.document_language.clone()
             }
             language => language,
         };
+        let extra = match &language {
+            Language::Plugin(code) => {
+                self.plugins.find_dictionary(code, &self.cfg.disabled_plugins).map(|d| (d.aff_path.clone(), d.dic_path.clone()))
+            }
+            _ => None,
+        };
         let ctx = ctx.clone();
-        self.speller.set_language(language, move || ctx.request_repaint());
+        self.speller.set_language(language.clone(), extra, move || ctx.request_repaint());
         if self.speller.poll() || language == Language::Off {
             self.spelled_for = None;
         }
@@ -1006,6 +1036,7 @@ impl App {
         self.poll_compile(&ctx);
         self.update_busy(&ctx);
         self.update_packages(&ctx);
+        self.poll_plugins(&ctx);
         self.poll_update(&ctx);
         if let Some(pdf) = self.pdf.as_mut() {
             pdf.poll(&ctx);

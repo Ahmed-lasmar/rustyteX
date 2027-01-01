@@ -28,6 +28,7 @@ mod packages;
 mod pdf;
 mod pictures;
 mod placement;
+mod plugins;
 mod preamble;
 mod preview;
 mod project;

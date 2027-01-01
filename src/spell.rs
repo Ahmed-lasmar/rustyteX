@@ -8,38 +8,49 @@ use std::sync::mpsc::{self, Receiver};
 
 use spellbook::Dictionary;
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub enum Language {
-    /// French when the document loads French, English otherwise.
+    /// Matches the document's language (plugin dictionary, French, or English).
     Auto,
     English,
     French,
     Off,
+    /// Dictionary provided by an enabled plugin asset pack (by language code, e.g. `"es"`).
+    Plugin(String),
 }
 
 impl Language {
     pub const ALL: [Self; 4] = [Self::Auto, Self::English, Self::French, Self::Off];
 
-    pub fn label(self) -> &'static str {
+    pub fn label(&self) -> &'static str {
         match self {
             Self::Auto => t!("Match the document"),
             Self::English => t!("English"),
             Self::French => t!("French"),
             Self::Off => t!("Off"),
+            Self::Plugin(_) => t!("Plugin dictionary"),
         }
     }
 
-    pub fn code(self) -> &'static str {
+    pub fn code(&self) -> &str {
         match self {
             Self::Auto => "auto",
             Self::English => "en",
             Self::French => "fr",
             Self::Off => "off",
+            Self::Plugin(code) => code.as_str(),
         }
     }
 
     pub fn from_code(code: &str) -> Option<Self> {
-        Self::ALL.into_iter().find(|l| l.code() == code)
+        let code = code.trim();
+        if let Some(found) = Self::ALL.into_iter().find(|l| l.code() == code) {
+            return Some(found);
+        }
+        let safe = !code.is_empty()
+            && code.len() <= 16
+            && code.bytes().all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-' || b == b'_');
+        safe.then(|| Self::Plugin(code.to_owned()))
     }
 }
 
@@ -54,9 +65,15 @@ pub fn is_french(source: &str) -> bool {
     })
 }
 
-fn load(language: Language) -> Option<Dictionary> {
+fn load(language: &Language, extra: Option<(PathBuf, PathBuf)>) -> Option<Dictionary> {
     let (aff, dic) = match language {
         Language::French => (include_str!("../assets/dict/fr.aff"), include_str!("../assets/dict/fr.dic")),
+        Language::Plugin(_) => {
+            let (aff_path, dic_path) = extra?;
+            let aff = fs::read_to_string(aff_path).ok()?;
+            let dic = fs::read_to_string(dic_path).ok()?;
+            return Dictionary::new(&aff, &dic).ok();
+        }
         _ => (include_str!("../assets/dict/en.aff"), include_str!("../assets/dict/en.dic")),
     };
     Dictionary::new(aff, dic).ok()
@@ -80,7 +97,9 @@ fn words(text: &str, parts: Vec<Range<usize>>) -> Vec<Range<usize>> {
                     let mut after = part[i..].chars();
                     let mark = after.next();
                     let joined = joins(part[..from].chars().next_back()) || joins(mark) && after.next().is_some_and(char::is_alphanumeric);
-                    let latin = word.chars().all(|c| matches!(c, 'a'..='z' | 'A'..='Z' | 'à'..='ÿ' | 'À'..='Ý' | 'œ' | 'Œ' | '\'' | '’'));
+                    let latin = word
+                        .chars()
+                        .all(|c| matches!(c, 'a'..='z' | 'A'..='Z' | 'à'..='ÿ' | 'À'..='Ý' | 'œ' | 'Œ' | 'ß' | 'ẞ' | 'Ÿ' | '\'' | '’'));
                     let shouting = word.chars().skip(1).any(char::is_uppercase);
                     if latin && !shouting && !joined && word.chars().count() > 1 {
                         out.push(base + from..base + from + word.len());
@@ -117,18 +136,18 @@ impl Default for Speller {
 
 impl Speller {
     /// Switches the language. The dictionary loads in the background and then calls `ready`.
-    pub fn set_language(&mut self, language: Language, ready: impl FnOnce() + Send + 'static) {
+    pub fn set_language(&mut self, language: Language, extra: Option<(PathBuf, PathBuf)>, ready: impl FnOnce() + Send + 'static) {
         if language == self.language {
             return;
         }
-        self.language = language;
+        self.language = language.clone();
         self.dictionary = None;
         self.loading = None;
         self.known.clear();
         if language != Language::Off {
             let (tx, rx) = mpsc::channel();
             std::thread::spawn(move || {
-                let _ = tx.send(load(language));
+                let _ = tx.send(load(&language, extra));
                 ready();
             });
             self.loading = Some(rx);
@@ -206,7 +225,8 @@ mod tests {
     }
 
     fn speller(language: Language) -> Speller {
-        Speller { language, dictionary: load(language), loading: None, known: HashMap::new(), own: HashSet::new() }
+        let dictionary = load(&language, None);
+        Speller { language, dictionary, loading: None, known: HashMap::new(), own: HashSet::new() }
     }
 
     #[test]
@@ -261,5 +281,26 @@ mod tests {
         assert!(!is_french("% \\usepackage[french]{babel}\n\\usepackage[english]{babel}"));
         assert!(is_french("% comment french\n\\usepackage[french]{babel}"));
         assert!(!is_french("We speak french."));
+    }
+
+    #[test]
+    fn loads_plugin_spanish_dictionary() {
+        let dir = crate::project::unique_dir(&std::env::temp_dir(), "rustytex-spell-plugin");
+        fs::create_dir_all(&dir).unwrap();
+        let aff = dir.join("es.aff");
+        let dic = dir.join("es.dic");
+        fs::write(&aff, "SET UTF-8\n").unwrap();
+        fs::write(&dic, "3\nhola\nmundo\ninvestigación\n").unwrap();
+        let lang = Language::from_code("es").unwrap();
+        assert_eq!(lang, Language::Plugin("es".to_owned()));
+        let mut s = Speller {
+            language: lang.clone(),
+            dictionary: load(&lang, Some((aff, dic))),
+            loading: None,
+            known: HashMap::new(),
+            own: HashSet::new(),
+        };
+        assert_eq!(wrong(&mut s, "hola mundo investigación eror"), ["eror"]);
+        let _ = fs::remove_dir_all(&dir);
     }
 }

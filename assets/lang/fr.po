@@ -26,6 +26,14 @@ msgid "Press F11 or Esc to leave focus mode"
 msgstr "Appuyez sur F11 ou Échap pour quitter le mode concentration"
 
 #: src/app/actions.rs
+msgid "Plugin installed."
+msgstr "Extension installée."
+
+#: src/app/actions.rs src/plugins.rs src/plugins/download.rs
+msgid "Download cancelled."
+msgstr "Téléchargement annulé."
+
+#: src/app/actions.rs
 msgid "The rest of the document is still being compiled. Try again in a moment."
 msgstr "Le reste du document est encore en cours de compilation. Réessayez dans un instant."
 
@@ -285,6 +293,78 @@ msgstr "TeX n’est pas installé."
 msgid "Close"
 msgstr "Fermer"
 
+#: src/app/dialogs.rs src/macos_menu.rs src/view.rs
+msgid "Plugins"
+msgstr "Plugins"
+
+#: src/app/dialogs.rs
+msgid "Optional template and spell-check dictionary packs downloaded from GitHub Releases (SHA-256 verified)."
+msgstr "Packs optionnels de modèles et de dictionnaires téléchargés depuis GitHub Releases (vérifiés par SHA-256)."
+
+#: src/app/dialogs.rs
+msgid "Loading plugin catalog…"
+msgstr "Chargement du catalogue…"
+
+#: src/app/dialogs.rs
+msgid "No plugins found yet. Click Refresh to check online or Install from ZIP… to add one offline."
+msgstr "Aucun plugin trouvé pour le moment. Cliquez sur Actualiser pour vérifier en ligne ou Installer depuis un ZIP… hors ligne."
+
+#: src/app/dialogs.rs
+msgid "Source"
+msgstr "Source"
+
+#: src/app/dialogs.rs
+msgid "Remove"
+msgstr "Supprimer"
+
+#: src/app/dialogs.rs
+msgid "Enable"
+msgstr "Activer"
+
+#: src/app/dialogs.rs
+msgid "Disable"
+msgstr "Désactiver"
+
+#: src/app/dialogs.rs src/tools.rs
+msgid "Install"
+msgstr "Installer"
+
+#: src/app/dialogs.rs src/tools.rs
+msgid "Installing…"
+msgstr "Installation…"
+
+#: src/app/dialogs.rs src/sync.rs
+msgid "Downloading…"
+msgstr "Téléchargement…"
+
+#: src/app/dialogs.rs
+msgid "Install from ZIP…"
+msgstr "Installer depuis un ZIP…"
+
+#: src/app/dialogs.rs
+msgid "Open plugins folder"
+msgstr "Ouvrir le dossier des plugins"
+
+#: src/app/dialogs.rs
+msgid "Refresh"
+msgstr "Actualiser"
+
+#: src/app/dialogs.rs
+msgid "Browse online"
+msgstr "Parcourir en ligne"
+
+#: src/app/dialogs.rs
+msgid "Plugin removed."
+msgstr "Extension supprimée."
+
+#: src/app/dialogs.rs
+msgid "Install plugin ZIP"
+msgstr "Installer un plugin ZIP"
+
+#: src/app/dialogs.rs
+msgid "Installed {name}."
+msgstr "{name} installé."
+
 #: src/app.rs
 msgid "Ready"
 msgstr "Prêt"
@@ -425,7 +505,7 @@ msgstr "il contient plus de {count} fichiers. Décompressez-le vous-même, puis 
 msgid "{name} cannot be saved, because {reason}"
 msgstr "{name} ne peut pas être enregistré, car {reason}"
 
-#: src/archive.rs
+#: src/archive.rs src/plugins/download.rs
 msgid "it is empty"
 msgstr "il est vide"
 
@@ -640,6 +720,10 @@ msgstr "actuel"
 #: src/commands.rs
 msgid "Spelling: {language}"
 msgstr "Orthographe : {language}"
+
+#: src/commands.rs
+msgid "Manage plugins"
+msgstr "Gérer les plugins"
 
 #: src/commands.rs src/macos_menu.rs src/view.rs
 msgid "Larger editor text"
@@ -1740,6 +1824,10 @@ msgid "View"
 msgstr "Affichage"
 
 #: src/macos_menu.rs src/view.rs
+msgid "Manage plugins…"
+msgstr "Gérer les plugins…"
+
+#: src/macos_menu.rs src/view.rs
 msgid "Report a problem…"
 msgstr "Signaler un problème…"
 
@@ -1866,6 +1954,110 @@ msgstr ""
 #: src/placement.rs
 msgid "Choose parent folder"
 msgstr "Choisir le dossier parent"
+
+#: src/plugins/download.rs
+msgid "The downloaded plugin was damaged. Try again."
+msgstr "Le plugin téléchargé est endommagé. Réessayez."
+
+#: src/plugins/download.rs
+msgid "Only HTTPS plugin catalog URLs are allowed."
+msgstr "Seules les adresses HTTPS de catalogue sont autorisées."
+
+#: src/plugins/download.rs
+msgid "Could not load the plugin catalog: {reason}."
+msgstr "Impossible de charger le catalogue des plugins : {reason}."
+
+#: src/plugins/download.rs
+msgid "Could not load the plugin catalog. Check your internet connection and try again."
+msgstr "Impossible de charger le catalogue des plugins. Vérifiez votre connexion Internet et réessayez."
+
+#: src/plugins/download.rs
+msgid "Could not load the plugin catalog: {detail}."
+msgstr "Impossible de charger le catalogue des plugins : {detail}."
+
+#: src/plugins/download.rs
+msgid "Could not prepare a folder for the plugin: {reason}."
+msgstr "Impossible de préparer un dossier pour le plugin : {reason}."
+
+#: src/plugins/download.rs
+msgid "Could not download the plugin: {reason}."
+msgstr "Impossible de télécharger le plugin : {reason}."
+
+#: src/plugins/download.rs
+msgid "Could not download the plugin. Check your internet connection and try again."
+msgstr "Impossible de télécharger le plugin. Vérifiez votre connexion Internet et réessayez."
+
+#: src/plugins/download.rs
+msgid "Could not download the plugin: {detail}."
+msgstr "Impossible de télécharger le plugin : {detail}."
+
+#: src/plugins/download.rs
+msgid "Could not install {name}: {why}."
+msgstr "Impossible d’installer {name} : {why}."
+
+#: src/plugins/download.rs
+msgid "it is not a valid ZIP archive"
+msgstr "ce n’est pas une archive ZIP valide"
+
+#: src/plugins/download.rs
+msgid "it is damaged or incomplete"
+msgstr "elle est endommagée ou incomplète"
+
+#: src/plugins.rs src/plugins/download.rs
+msgid "Could not create the plugins folder: {reason}."
+msgstr "Impossible de créer le dossier des plugins : {reason}."
+
+#: src/plugins/download.rs
+msgid "it is missing plugin.txt"
+msgstr "le fichier plugin.txt est manquant"
+
+#: src/plugins/download.rs
+msgid "Could not install the plugin: {reason}."
+msgstr "Impossible d’installer le plugin : {reason}."
+
+#: src/plugins/download.rs
+msgid "it contains a link that is not allowed"
+msgstr "elle contient un lien non autorisé"
+
+#: src/plugins/download.rs
+msgid "it contains an unverified program"
+msgstr "elle contient un programme non vérifié"
+
+#: src/plugins/download.rs
+msgid "it has too many files"
+msgstr "elle contient trop de fichiers"
+
+#: src/plugins/download.rs
+msgid "it is too large"
+msgstr "elle est trop volumineuse"
+
+#: src/plugins/download.rs
+msgid "it contains an unsafe path"
+msgstr "elle contient un chemin non sécurisé"
+
+#: src/plugins/manifest.rs
+msgid "Asset pack"
+msgstr "Pack de ressources"
+
+#: src/plugins/manifest.rs
+msgid "This plugin requires a newer version of rustyteX."
+msgstr "Ce plugin nécessite une version plus récente de rustyteX."
+
+#: src/plugins.rs src/plugins/manifest.rs
+msgid "The plugin id is missing or invalid."
+msgstr "L’identifiant du plugin est manquant ou invalide."
+
+#: src/plugins/manifest.rs
+msgid "The plugin manifest is missing a name."
+msgstr "Le manifeste du plugin n’a pas de nom."
+
+#: src/plugins.rs
+msgid "There is no place for plugins."
+msgstr "Aucun emplacement n’est disponible pour les plugins."
+
+#: src/plugins.rs
+msgid "Could not remove the plugin: {reason}."
+msgstr "Impossible de supprimer le plugin : {reason}."
 
 #: src/preview.rs
 msgid "Preview"
@@ -2184,6 +2376,10 @@ msgstr "Français"
 #: src/spell.rs
 msgid "Off"
 msgstr "Désactivée"
+
+#: src/spell.rs
+msgid "Plugin dictionary"
+msgstr "Dictionnaire de plugin"
 
 #: src/store.rs
 msgid "another program is using it. Close it there, then try again"
@@ -2634,10 +2830,6 @@ msgid "Clone"
 msgstr "Cloner"
 
 #: src/sync.rs
-msgid "Downloading…"
-msgstr "Téléchargement…"
-
-#: src/sync.rs
 msgid "This folder already exists: {folder}"
 msgstr "Ce dossier existe déjà : {folder}"
 
@@ -2901,17 +3093,9 @@ msgstr "Effacer le dessin"
 msgid "This document needs {name}"
 msgstr "Ce document a besoin de {name}"
 
-#: src/tools.rs
-msgid "Installing…"
-msgstr "Installation…"
-
 #: src/tools.rs src/view/welcome.rs
 msgid "Try again"
 msgstr "Réessayer"
-
-#: src/tools.rs
-msgid "Install"
-msgstr "Installer"
 
 #: src/tools.rs
 msgid "It is not installed yet. rustyteX can download it from the LaTeX package archive, with anything else this document needs."

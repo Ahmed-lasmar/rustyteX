@@ -294,6 +294,17 @@ impl App {
                                             ui.close();
                                         }
                                     }
+                                    let extra_dicts = self.plugins.enabled_dictionaries(&self.cfg.disabled_plugins);
+                                    if !extra_dicts.is_empty() {
+                                        ui.separator();
+                                        for dict in extra_dicts {
+                                            let lang = Language::Plugin(dict.code.clone());
+                                            if ui.radio(self.cfg.spelling == lang, &dict.name).clicked() {
+                                                action = Some(TopAction::Spelling(lang));
+                                                ui.close();
+                                            }
+                                        }
+                                    }
                                 });
                                 ui.separator();
                                 if menu_item(ui, t!("Larger editor text"), "") {
@@ -305,6 +316,12 @@ impl App {
                                 ui.separator();
                                 if menu_item(ui, if self.cfg.dark { t!("Use light theme") } else { t!("Use dark theme") }, "") {
                                     self.switch_theme();
+                                }
+                            });
+                            ui.menu_button(t!("Plugins"), |ui| {
+                                ui.set_min_width(210.0);
+                                if menu_item(ui, t!("Manage plugins…"), "") {
+                                    action = Some(TopAction::ManagePlugins);
                                 }
                             });
                             ui.menu_button(t!("Help"), |ui| {
@@ -344,7 +361,13 @@ impl App {
                 live_preview: self.cfg.live_preview,
                 dark: self.cfg.dark,
                 language: lang::code().to_owned(),
-                spelling: self.cfg.spelling,
+                spelling: self.cfg.spelling.clone(),
+                extra_dicts: self
+                    .plugins
+                    .enabled_dictionaries(&self.cfg.disabled_plugins)
+                    .into_iter()
+                    .map(|d| (d.code.clone(), d.name.clone()))
+                    .collect(),
                 recent: self.cfg.recent.clone(),
                 git_host: self.git_host(),
             };

@@ -39,6 +39,8 @@ pub enum Dialog {
     ReplaceAll,
     /// The text of a report, which the user can change.
     Report(String),
+    /// Install, enable, disable, or remove plugins.
+    Plugins,
 }
 
 impl App {
@@ -69,6 +71,11 @@ impl App {
             Dialog::Report(text) => {
                 if self.report_dialog(ctx, text) {
                     self.dialog = Dialog::Report(std::mem::take(text));
+                }
+            }
+            Dialog::Plugins => {
+                if self.plugins_dialog(ctx) {
+                    self.dialog = Dialog::Plugins;
                 }
             }
             Dialog::ReplaceAll => {
@@ -384,5 +391,239 @@ impl App {
         if close || response.should_close() {
             self.show_about = false;
         }
+    }
+
+    pub fn plugins_dialog(&mut self, ctx: &egui::Context) -> bool {
+        let p = &self.colors();
+        let mut keep = true;
+        let mut install_remote: Option<plugins::catalog::RemoteCatalogEntry> = None;
+        let mut refresh_catalog = false;
+        let mut browse_online = false;
+        let mut cancel_download = false;
+        let mut toggle_id: Option<String> = None;
+        let mut remove_id: Option<String> = None;
+        let mut install_zip = false;
+        let mut open_folder = false;
+
+        let response = theme::dialog(ctx, "Plugins").show(ctx, |ui| {
+            let width = (ctx.content_rect().width() - 80.0).clamp(420.0, 620.0);
+            if theme::dialog_header(ui, t!("Plugins"), width) {
+                keep = false;
+            }
+            ui.label(
+                RichText::new(t!("Optional template and spell-check dictionary packs downloaded from GitHub Releases (SHA-256 verified)."))
+                    .color(p.muted),
+            );
+            ui.add_space(10.0);
+
+            if let Some(err) = self.plugins.last_error.clone() {
+                ui.label(RichText::new(err).color(p.error));
+                ui.add_space(8.0);
+            }
+
+            let busy_id = self.plugins.installing.as_ref().map(|j| j.plugin_id.clone());
+            egui::ScrollArea::vertical().id_salt("plugins_list").max_height(360.0).show(ui, |ui| {
+                if self.plugins.remote_catalog.is_empty() && self.plugins.installed.is_empty() {
+                    let note = if self.plugins.fetching_catalog {
+                        t!("Loading plugin catalog…")
+                    } else {
+                        t!("No plugins found yet. Click Refresh to check online or Install from ZIP… to add one offline.")
+                    };
+                    ui.label(RichText::new(note).size(12.5).color(p.muted));
+                    ui.add_space(8.0);
+                }
+
+                for entry in &self.plugins.remote_catalog {
+                    let installed = self.plugins.find(&entry.id);
+                    let disabled = self.cfg.disabled_plugins.contains(&entry.id);
+                    let is_busy = busy_id.as_deref() == Some(entry.id.as_str());
+                    egui::Frame::new()
+                        .fill(p.raised)
+                        .corner_radius(egui::CornerRadius::same(6))
+                        .inner_margin(egui::Margin::symmetric(12, 10))
+                        .show(ui, |ui| {
+                            ui.set_width(ui.available_width());
+                            ui.horizontal(|ui| {
+                                ui.label(theme::semibold(&entry.name));
+                                ui.label(RichText::new(format!("v{}", entry.version)).size(12.0).color(p.muted));
+                                ui.label(RichText::new(format!("• {}", entry.tier.label())).size(12.0).color(p.muted));
+                                if !entry.repo.is_empty() {
+                                    ui.hyperlink_to(RichText::new(t!("Source")).size(12.0), &entry.repo);
+                                }
+                                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                                    if is_busy {
+                                        if ui.button(t!("Cancel")).clicked() {
+                                            cancel_download = true;
+                                        }
+                                    } else if let Some(inst) = installed {
+                                        if ui.button(t!("Remove")).clicked() {
+                                            remove_id = Some(inst.manifest.id.clone());
+                                        }
+                                        let label = if disabled { t!("Enable") } else { t!("Disable") };
+                                        if ui.button(label).clicked() {
+                                            toggle_id = Some(inst.manifest.id.clone());
+                                        }
+                                    } else if theme::primary_button(ui, busy_id.is_none(), t!("Install")).clicked() {
+                                        install_remote = Some(entry.clone());
+                                    }
+                                });
+                            });
+                            if !entry.summary.is_empty() {
+                                ui.add_space(4.0);
+                                ui.label(RichText::new(&entry.summary).size(12.5).color(p.muted));
+                            }
+                            if is_busy {
+                                if let Some(job) = &self.plugins.installing {
+                                    ui.add_space(6.0);
+                                    if job.installing {
+                                        ui.horizontal(|ui| {
+                                            ui.add(egui::Spinner::new().size(14.0));
+                                            ui.label(RichText::new(t!("Installing…")).size(12.0).color(p.muted));
+                                        });
+                                    } else if let Some(total) = job.total {
+                                        let frac = (job.downloaded as f32 / total as f32).clamp(0.0, 1.0);
+                                        let mb = |b: u64| lang::decimal(b as f64 / (1024.0 * 1024.0), 1);
+                                        ui.horizontal(|ui| {
+                                            ui.add(egui::ProgressBar::new(frac).desired_width(180.0).show_percentage());
+                                            ui.label(
+                                                RichText::new(format!("{} / {} MB", mb(job.downloaded), mb(total)))
+                                                    .size(12.0)
+                                                    .color(p.muted),
+                                            );
+                                        });
+                                    } else {
+                                        ui.horizontal(|ui| {
+                                            ui.add(egui::Spinner::new().size(14.0));
+                                            ui.label(RichText::new(t!("Downloading…")).size(12.0).color(p.muted));
+                                        });
+                                    }
+                                }
+                            }
+                        });
+                    ui.add_space(8.0);
+                }
+
+                for inst in &self.plugins.installed {
+                    if self.plugins.remote_catalog.iter().any(|c| c.id == inst.manifest.id) {
+                        continue;
+                    }
+                    let disabled = self.cfg.disabled_plugins.contains(&inst.manifest.id);
+                    egui::Frame::new()
+                        .fill(p.raised)
+                        .corner_radius(egui::CornerRadius::same(6))
+                        .inner_margin(egui::Margin::symmetric(12, 10))
+                        .show(ui, |ui| {
+                            ui.set_width(ui.available_width());
+                            ui.horizontal(|ui| {
+                                ui.label(theme::semibold(&inst.manifest.name));
+                                ui.label(RichText::new(format!("v{}", inst.manifest.version)).size(12.0).color(p.muted));
+                                ui.label(RichText::new(format!("• {}", inst.manifest.tier.label())).size(12.0).color(p.muted));
+                                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                                    if ui.button(t!("Remove")).clicked() {
+                                        remove_id = Some(inst.manifest.id.clone());
+                                    }
+                                    let label = if disabled { t!("Enable") } else { t!("Disable") };
+                                    if ui.button(label).clicked() {
+                                        toggle_id = Some(inst.manifest.id.clone());
+                                    }
+                                });
+                            });
+                            if !inst.manifest.summary.is_empty() {
+                                ui.add_space(4.0);
+                                ui.label(RichText::new(&inst.manifest.summary).size(12.5).color(p.muted));
+                            }
+                        });
+                    ui.add_space(8.0);
+                }
+            });
+
+            ui.add_space(10.0);
+            ui.horizontal(|ui| {
+                if ui.button(t!("Install from ZIP…")).clicked() {
+                    install_zip = true;
+                }
+                if ui.button(t!("Open plugins folder")).clicked() {
+                    open_folder = true;
+                }
+                if self.plugins.fetching_catalog {
+                    ui.add(egui::Spinner::new().size(14.0));
+                } else if ui.button(t!("Refresh")).clicked() {
+                    refresh_catalog = true;
+                }
+                if ui.button(t!("Browse online")).clicked() {
+                    browse_online = true;
+                }
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    if ui.button(t!("Close")).clicked() {
+                        keep = false;
+                    }
+                });
+            });
+        });
+
+        if response.should_close() {
+            keep = false;
+        }
+        if cancel_download {
+            self.plugins.cancel_install();
+        }
+        if refresh_catalog {
+            let ctx_bg = ctx.clone();
+            self.plugins.refresh_catalog(true, move || ctx_bg.request_repaint());
+        }
+        if browse_online {
+            ctx.open_url(egui::OpenUrl::new_tab(plugins::catalog::PLUGINS_WEB_URL));
+        }
+        if let Some(entry) = install_remote {
+            let ctx_bg = ctx.clone();
+            if let Err(e) = self.plugins.install_remote(entry, move || ctx_bg.request_repaint()) {
+                self.plugins.last_error = Some(e.clone());
+                self.toast(e, true);
+            }
+        }
+        if let Some(id) = toggle_id {
+            if !self.cfg.disabled_plugins.remove(&id) {
+                self.cfg.disabled_plugins.insert(id);
+            }
+            self.language_for = None;
+            save_config(&self.cfg);
+        }
+        if let Some(id) = remove_id {
+            match self.plugins.remove(&id) {
+                Ok(()) => {
+                    self.cfg.disabled_plugins.remove(&id);
+                    self.language_for = None;
+                    save_config(&self.cfg);
+                    self.toast(t!("Plugin removed."), false);
+                }
+                Err(e) => self.toast(e, true),
+            }
+        }
+        if install_zip {
+            if let Some(zip_path) =
+                rfd::FileDialog::new().set_title(t!("Install plugin ZIP")).add_filter("ZIP archive", &["zip"]).pick_file()
+            {
+                match self.plugins.prepare_folder().and_then(|dir| plugins::download::install_zip(&zip_path, &dir)) {
+                    Ok(manifest) => {
+                        self.cfg.disabled_plugins.remove(&manifest.id);
+                        self.plugins.refresh();
+                        self.language_for = None;
+                        save_config(&self.cfg);
+                        self.toast(t!("Installed {name}.", name = manifest.name), false);
+                    }
+                    Err(e) => {
+                        self.plugins.last_error = Some(e.clone());
+                        self.toast(e, true);
+                    }
+                }
+            }
+        }
+        if open_folder {
+            match self.plugins.prepare_folder().and_then(|dir| store::show_folder(&dir)) {
+                Ok(()) => {}
+                Err(e) => self.toast(e, true),
+            }
+        }
+        keep
     }
 }
