@@ -24,12 +24,40 @@ msgstr ""
 msgid "Press F11 or Esc to leave focus mode"
 msgstr ""
 
-#: src/app/actions.rs
+#: src/app/actions.rs src/app/dialogs.rs
 msgid "Plugin installed."
 msgstr ""
 
 #: src/app/actions.rs src/plugins.rs src/plugins/download.rs
 msgid "Download cancelled."
+msgstr ""
+
+#: src/app/actions.rs
+msgid "This plugin is not installed."
+msgstr ""
+
+#: src/app/actions.rs
+msgid "Enable this plugin first in Plugins."
+msgstr ""
+
+#: src/app/actions.rs src/plugins/manifest.rs
+msgid "Only verified built-in tool runners are supported."
+msgstr ""
+
+#: src/app/actions.rs src/plugins/pandoc.rs
+msgid "Open a .tex or .typ project to export as Word."
+msgstr ""
+
+#: src/app/actions.rs
+msgid "Word document"
+msgstr ""
+
+#: src/app/actions.rs
+msgid "Exporting to Word…"
+msgstr ""
+
+#: src/app/actions.rs
+msgid "Word document saved to {path}"
 msgstr ""
 
 #: src/app/actions.rs
@@ -48,7 +76,7 @@ msgstr ""
 msgid "PDF saved to {path}"
 msgstr ""
 
-#: src/app/actions.rs src/editor.rs src/share.rs src/view/problems.rs
+#: src/app/actions.rs src/editor.rs src/plugins/pandoc.rs src/share.rs src/view/problems.rs
 msgid "Could not save {name}: {reason}."
 msgstr ""
 
@@ -129,6 +157,30 @@ msgid "Compilation failed"
 msgstr ""
 
 #: src/app/dialogs.rs
+msgid "Install Pandoc for Word export?"
+msgstr ""
+
+#: src/app/dialogs.rs
+msgid "Export as Word (.docx) downloads and runs the external program Pandoc {version} from GitHub Releases."
+msgstr ""
+
+#: src/app/dialogs.rs
+msgid "rustyteX verifies both the download and the Pandoc program with SHA-256 before running it:"
+msgstr ""
+
+#: src/app/dialogs.rs src/plugins.rs src/plugins/pandoc.rs
+msgid "No Pandoc download is available for this system."
+msgstr ""
+
+#: src/app/dialogs.rs
+msgid "Agree and install"
+msgstr ""
+
+#: src/app/dialogs.rs src/report.rs src/sync.rs src/tools.rs src/view/welcome.rs
+msgid "Cancel"
+msgstr ""
+
+#: src/app/dialogs.rs
 msgid "Replace in all files?"
 msgstr ""
 
@@ -138,10 +190,6 @@ msgstr ""
 
 #: src/app/dialogs.rs src/editor.rs
 msgid "Replace all"
-msgstr ""
-
-#: src/app/dialogs.rs src/report.rs src/sync.rs src/tools.rs src/view/welcome.rs
-msgid "Cancel"
 msgstr ""
 
 #: src/app/dialogs.rs src/commands.rs src/view/welcome.rs
@@ -297,7 +345,7 @@ msgid "Plugins"
 msgstr ""
 
 #: src/app/dialogs.rs
-msgid "Optional template and spell-check dictionary packs downloaded from GitHub Releases (SHA-256 verified)."
+msgid "Optional templates, dictionaries, and Word (.docx) export downloaded from GitHub Releases (SHA-256 verified)."
 msgstr ""
 
 #: src/app/dialogs.rs
@@ -326,6 +374,18 @@ msgstr ""
 
 #: src/app/dialogs.rs src/tools.rs
 msgid "Install"
+msgstr ""
+
+#: src/app/dialogs.rs
+msgid "Pandoc {version} installed (SHA-256 verified)"
+msgstr ""
+
+#: src/app/dialogs.rs
+msgid "Pandoc {version} not installed yet — click Export as Word to review and install."
+msgstr ""
+
+#: src/app/dialogs.rs
+msgid "Requires your agreement to download Pandoc {version} (SHA-256 verified)."
 msgstr ""
 
 #: src/app/dialogs.rs src/tools.rs
@@ -1954,6 +2014,14 @@ msgstr ""
 msgid "Choose parent folder"
 msgstr ""
 
+#: src/plugins/catalog.rs src/plugins/download.rs
+msgid "Could not create the plugin folder: {reason}."
+msgstr ""
+
+#: src/plugins/catalog.rs
+msgid "Could not write the plugin manifest: {reason}."
+msgstr ""
+
 #: src/plugins/download.rs
 msgid "The downloaded plugin was damaged. Try again."
 msgstr ""
@@ -1974,7 +2042,7 @@ msgstr ""
 msgid "Could not load the plugin catalog: {detail}."
 msgstr ""
 
-#: src/plugins/download.rs
+#: src/plugins.rs src/plugins/download.rs
 msgid "Could not prepare a folder for the plugin: {reason}."
 msgstr ""
 
@@ -1991,6 +2059,38 @@ msgid "Could not download the plugin: {detail}."
 msgstr ""
 
 #: src/plugins/download.rs
+msgid "This archive format is not supported."
+msgstr ""
+
+#: src/plugins/download.rs
+msgid "Could not open the downloaded archive: {reason}."
+msgstr ""
+
+#: src/plugins/download.rs
+msgid "The downloaded archive is damaged. Try again."
+msgstr ""
+
+#: src/plugins/download.rs
+msgid "Could not write the plugin file: {reason}."
+msgstr ""
+
+#: src/plugins/download.rs
+msgid "The downloaded archive is too large."
+msgstr ""
+
+#: src/plugins/download.rs
+msgid "Could not find {name} inside the downloaded archive."
+msgstr ""
+
+#: src/plugins/download.rs
+msgid "Could not unpack the archive: {reason}."
+msgstr ""
+
+#: src/plugins/download.rs
+msgid "The downloaded archive could not be unpacked. Try again."
+msgstr ""
+
+#: src/plugins/download.rs
 msgid "Could not install {name}: {why}."
 msgstr ""
 
@@ -2002,18 +2102,6 @@ msgstr ""
 msgid "it is damaged or incomplete"
 msgstr ""
 
-#: src/plugins.rs src/plugins/download.rs
-msgid "Could not create the plugins folder: {reason}."
-msgstr ""
-
-#: src/plugins/download.rs
-msgid "it is missing plugin.txt"
-msgstr ""
-
-#: src/plugins/download.rs
-msgid "Could not install the plugin: {reason}."
-msgstr ""
-
 #: src/plugins/download.rs
 msgid "it contains a link that is not allowed"
 msgstr ""
@@ -2023,11 +2111,23 @@ msgid "it contains an unverified program"
 msgstr ""
 
 #: src/plugins/download.rs
-msgid "it has too many files"
+msgid "it is too large"
 msgstr ""
 
 #: src/plugins/download.rs
-msgid "it is too large"
+msgid "it is missing plugin.txt"
+msgstr ""
+
+#: src/plugins.rs src/plugins/download.rs
+msgid "Could not create the plugins folder: {reason}."
+msgstr ""
+
+#: src/plugins/download.rs
+msgid "Could not install the plugin: {reason}."
+msgstr ""
+
+#: src/plugins/download.rs
+msgid "it has too many files"
 msgstr ""
 
 #: src/plugins/download.rs
@@ -2039,7 +2139,15 @@ msgid "Asset pack"
 msgstr ""
 
 #: src/plugins/manifest.rs
+msgid "External tool"
+msgstr ""
+
+#: src/plugins/manifest.rs
 msgid "This plugin requires a newer version of rustyteX."
+msgstr ""
+
+#: src/plugins/manifest.rs
+msgid "Unknown plugin kind: {kind}."
 msgstr ""
 
 #: src/plugins.rs src/plugins/manifest.rs
@@ -2048,6 +2156,54 @@ msgstr ""
 
 #: src/plugins/manifest.rs
 msgid "The plugin manifest is missing a name."
+msgstr ""
+
+#: src/plugins/manifest.rs
+msgid "Exporter plugins must specify a simple file extension."
+msgstr ""
+
+#: src/plugins/pandoc.rs
+msgid "Pandoc is not installed yet."
+msgstr ""
+
+#: src/plugins/pandoc.rs
+msgid "Pandoc failed SHA-256 verification and was not run. Reinstall Export as Word in Plugins."
+msgstr ""
+
+#: src/plugins/pandoc.rs
+msgid "Could not prepare a folder for Word export: {reason}."
+msgstr ""
+
+#: src/plugins/pandoc.rs
+msgid "Could not find {name} to export."
+msgstr ""
+
+#: src/plugins/pandoc.rs
+msgid "Could not run Pandoc: {reason}."
+msgstr ""
+
+#: src/plugins/pandoc.rs
+msgid "Could not start Pandoc: {reason}."
+msgstr ""
+
+#: src/plugins/pandoc.rs
+msgid "Exporting to Word took too long and was stopped."
+msgstr ""
+
+#: src/plugins/pandoc.rs
+msgid "Pandoc did not produce a Word file. Check the log for details."
+msgstr ""
+
+#: src/plugins/pandoc.rs
+msgid "Pandoc produced an empty Word file. Check the log for details."
+msgstr ""
+
+#: src/plugins/pandoc.rs
+msgid "Could not export as Word. Check the log for details."
+msgstr ""
+
+#: src/plugins/pandoc.rs
+msgid "Could not export as Word: {detail}"
 msgstr ""
 
 #: src/plugins.rs

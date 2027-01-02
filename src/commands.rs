@@ -64,6 +64,9 @@ impl App {
             }
             add(if self.cfg.visual { t!("Use code editor") } else { t!("Use visual editor") }, "", TopAction::ToggleVisual);
             add(t!("Export PDF"), "Ctrl+E", TopAction::ExportPdf);
+            for plugin in self.plugins.enabled_exporters(&self.cfg.disabled_plugins) {
+                add(lang::name(&plugin.manifest.command), "", TopAction::RunPlugin(plugin.manifest.id.clone()));
+            }
             add(t!("Export project as ZIP"), "", TopAction::ExportZip);
             add(t!("Work together"), "", TopAction::Share);
             let sync_label = match self.git_host() {

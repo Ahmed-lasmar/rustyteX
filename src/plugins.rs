@@ -1,9 +1,10 @@
-// Optional offline asset-pack plugins: templates and Hunspell spell-check dictionaries.
-// Zero code execution and zero extra Cargo dependencies.
+// Optional offline plugins: template/dictionary asset packs and verified Word (.docx) export via Pandoc.
+// Zero extra Cargo dependencies.
 
 pub mod catalog;
 pub mod download;
 pub mod manifest;
+pub mod pandoc;
 
 use std::collections::HashSet;
 use std::fs;
@@ -15,7 +16,7 @@ use std::sync::Arc;
 use crate::project;
 use crate::store::reason;
 use crate::templates::{self, Template};
-pub use manifest::Manifest;
+pub use manifest::{Kind, Manifest, Tier};
 
 /// Extra Hunspell dictionary provided by a template/dictionary plugin.
 #[derive(Clone, Debug)]
@@ -31,8 +32,11 @@ pub struct ExtraDictionary {
 /// A valid plugin loaded from `plugins/<id>/`.
 pub struct InstalledPlugin {
     pub manifest: Manifest,
+    pub dir: PathBuf,
     pub templates: Vec<Template>,
     pub dictionaries: Vec<ExtraDictionary>,
+    /// Whether the managed Pandoc executable is installed and matches its pinned SHA-256 digest.
+    pub pandoc_verified: bool,
 }
 
 pub enum InstallEvent {
@@ -126,7 +130,8 @@ impl Manager {
             let templates = if tpl_dir.is_dir() { templates::load_folder(&tpl_dir) } else { Vec::new() };
             let dict_dir = path.join("dict");
             let dictionaries = if dict_dir.is_dir() { load_dictionaries(&dict_dir) } else { Vec::new() };
-            plugins.push(InstalledPlugin { manifest, templates, dictionaries });
+            let pandoc_verified = manifest.runner == "pandoc-docx" && pandoc::is_verified_pandoc_installed(&path);
+            plugins.push(InstalledPlugin { manifest, dir: path, templates, dictionaries, pandoc_verified });
         }
         plugins.sort_by_key(|a| a.manifest.name.to_lowercase());
         self.installed = plugins;
@@ -134,6 +139,10 @@ impl Manager {
 
     pub fn find(&self, id: &str) -> Option<&InstalledPlugin> {
         self.installed.iter().find(|p| p.manifest.id == id)
+    }
+
+    pub fn enabled_exporters(&self, disabled: &HashSet<String>) -> Vec<&InstalledPlugin> {
+        self.installed.iter().filter(|p| p.manifest.kind == Kind::Exporter && !disabled.contains(&p.manifest.id)).collect()
     }
 
     pub fn enabled_templates(&self, disabled: &HashSet<String>) -> Vec<Template> {
@@ -199,6 +208,106 @@ impl Manager {
         }
     }
 
+    /// Installs the `word-export` manifest and pinned Pandoc 3.15 binary after explicit user agreement.
+    pub fn install_word_export(&mut self, on_update: impl Fn() + Send + 'static) -> Result<bool, String> {
+        if self.installing.is_some() {
+            return Ok(false);
+        }
+        let plugins_dir = self.prepare_folder()?;
+        let plugin_dir = plugins_dir.join("word-export");
+        self.last_error = None;
+        if pandoc::is_verified_pandoc_installed(&plugin_dir) {
+            catalog::write_word_export_manifest(&plugins_dir)?;
+            self.refresh();
+            return Ok(true);
+        }
+        if pandoc::platform_asset().is_none() {
+            return Err(t!("No Pandoc download is available for this system.").to_owned());
+        }
+        let (tx, rx) = mpsc::channel();
+        let stop = Arc::new(AtomicBool::new(false));
+        let stop_bg = stop.clone();
+        std::thread::spawn(move || {
+            let install_res = download_and_verify_pandoc(&plugin_dir, &stop_bg, &tx, &on_update)
+                .and_then(|()| catalog::write_word_export_manifest(&plugins_dir))
+                .map(|_| ());
+            match install_res {
+                Ok(()) => {
+                    let _ = tx.send(InstallEvent::Done("word-export".to_owned()));
+                }
+                Err(msg) => {
+                    let _ = fs::remove_dir_all(&plugin_dir);
+                    let _ = tx.send(InstallEvent::Failed(msg));
+                }
+            }
+            on_update();
+        });
+        self.installing = Some(InstallJob { plugin_id: "word-export".to_owned(), downloaded: 0, total: None, installing: false, rx, stop });
+        Ok(false)
+    }
+
+    /// Installs a verified `Tier::Tool` plugin ZIP after explicit user agreement to install Pandoc.
+    pub fn install_local_tool_zip(&mut self, zip_path: PathBuf, on_update: impl Fn() + Send + 'static) -> Result<bool, String> {
+        if self.installing.is_some() {
+            return Ok(false);
+        }
+        let manifest = download::peek_zip_manifest(&zip_path)?;
+        let plugins_dir = self.prepare_folder()?;
+        let plugin_dir = plugins_dir.join(&manifest.id);
+        self.last_error = None;
+        if pandoc::is_verified_pandoc_installed(&plugin_dir) {
+            let keep_dir = project::unique_dir(&plugins_dir, ".pandoc-keep");
+            fs::create_dir_all(&keep_dir).map_err(|e| t!("Could not prepare a folder for the plugin: {reason}.", reason = reason(&e)))?;
+            let saved_bin = keep_dir.join(pandoc::binary_name());
+            let cur_bin = pandoc::managed_binary_path(&plugin_dir);
+            let moved = fs::rename(&cur_bin, &saved_bin).is_ok();
+            let res = download::install_zip(&zip_path, &plugins_dir);
+            if moved {
+                let restored = pandoc::managed_binary_path(&plugin_dir);
+                if let Some(parent) = restored.parent() {
+                    let _ = fs::create_dir_all(parent);
+                }
+                let _ = fs::rename(&saved_bin, &restored);
+            }
+            let _ = fs::remove_dir_all(&keep_dir);
+            res?;
+            pandoc::verify_managed_pandoc(&plugin_dir)?;
+            self.refresh();
+            return Ok(true);
+        }
+        if pandoc::platform_asset().is_none() {
+            return Err(t!("No Pandoc download is available for this system.").to_owned());
+        }
+        let plugin_id = manifest.id;
+        let plugin_id_bg = plugin_id.clone();
+        let (tx, rx) = mpsc::channel();
+        let stop = Arc::new(AtomicBool::new(false));
+        let stop_bg = stop.clone();
+        std::thread::spawn(move || {
+            let _ = tx.send(InstallEvent::Installing);
+            on_update();
+            let installed = match download::install_zip(&zip_path, &plugins_dir) {
+                Ok(m) => m,
+                Err(msg) => {
+                    let _ = tx.send(InstallEvent::Failed(msg));
+                    on_update();
+                    return;
+                }
+            };
+            let target_dir = plugins_dir.join(&installed.id);
+            if let Err(msg) = download_and_verify_pandoc(&target_dir, &stop_bg, &tx, &on_update) {
+                let _ = fs::remove_dir_all(&target_dir);
+                let _ = tx.send(InstallEvent::Failed(msg));
+                on_update();
+                return;
+            }
+            let _ = tx.send(InstallEvent::Done(plugin_id_bg));
+            on_update();
+        });
+        self.installing = Some(InstallJob { plugin_id, downloaded: 0, total: None, installing: false, rx, stop });
+        Ok(false)
+    }
+
     pub fn install_remote(&mut self, entry: catalog::RemoteCatalogEntry, on_update: impl Fn() + Send + 'static) -> Result<(), String> {
         if self.installing.is_some() {
             return Ok(());
@@ -227,14 +336,26 @@ impl Manager {
             on_update();
             let installed = download::install_zip(&archive, &plugins_dir);
             let _ = fs::remove_dir_all(&tmp_dir);
-            match installed {
-                Ok(manifest) => {
-                    let _ = tx.send(InstallEvent::Done(manifest.id));
-                }
+            let manifest = match installed {
+                Ok(m) => m,
                 Err(msg) => {
                     let _ = tx.send(InstallEvent::Failed(msg));
+                    on_update();
+                    return;
+                }
+            };
+            if manifest.runner == "pandoc-docx" {
+                let plugin_dir = plugins_dir.join(&manifest.id);
+                if !pandoc::is_verified_pandoc_installed(&plugin_dir) {
+                    if let Err(msg) = download_and_verify_pandoc(&plugin_dir, &stop_bg, &tx, &on_update) {
+                        let _ = fs::remove_dir_all(&plugin_dir);
+                        let _ = tx.send(InstallEvent::Failed(msg));
+                        on_update();
+                        return;
+                    }
                 }
             }
+            let _ = tx.send(InstallEvent::Done(manifest.id));
             on_update();
         });
         self.installing = Some(InstallJob { plugin_id, downloaded: 0, total: None, installing: false, rx, stop });
@@ -352,6 +473,27 @@ fn contains_language_option(source: &str, lang_name: &str) -> bool {
     })
 }
 
+fn download_and_verify_pandoc(
+    plugin_dir: &Path,
+    stop: &AtomicBool,
+    tx: &mpsc::Sender<InstallEvent>,
+    on_update: &(impl Fn() + Send + 'static),
+) -> Result<(), String> {
+    let asset = pandoc::platform_asset().ok_or_else(|| t!("No Pandoc download is available for this system.").to_owned())?;
+    let (tmp_dir, archive) =
+        download::download_verified(asset.url, asset.archive_sha256, asset.archive_name, stop, |downloaded, total| {
+            let _ = tx.send(InstallEvent::Progress { downloaded, total });
+            on_update();
+        })?;
+    let _ = tx.send(InstallEvent::Installing);
+    on_update();
+    let dest_bin = pandoc::managed_binary_path(plugin_dir);
+    let ext = download::extract_binary_from_archive(&archive, pandoc::binary_name(), &dest_bin);
+    let _ = fs::remove_dir_all(&tmp_dir);
+    ext?;
+    download::verify_sha256(&dest_bin, asset.binary_sha256)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -406,21 +548,24 @@ mod tests {
         let _ = fs::remove_dir_all(&base);
     }
 
-    /// Live end-to-end test downloading asset packs from RustyX1 GitHub Releases via catalog.txt.
+    /// Live end-to-end test downloading asset packs and word-export from RustyX1 GitHub Releases,
+    /// verifying official Pandoc 3.15 archive + executable SHA-256, and exporting real .docx files.
     /// Run explicitly with:
     ///   RUSTYTEX_PLUGINS_URL="https://raw.githubusercontent.com/RustyX1/website/feat/plugins-catalog/plugins/catalog.txt" \
-    ///     cargo test --release --locked fetches_and_installs_asset_packs_from_catalog -- --ignored --nocapture
+    ///     cargo test --release --locked fetches_and_installs_from_live_catalog_and_exports_real_docx -- --ignored --nocapture
     #[test]
     #[ignore]
-    fn fetches_and_installs_asset_packs_from_catalog() {
-        let base = project::unique_dir(&std::env::temp_dir(), "rustytex-assets-e2e");
+    fn fetches_and_installs_from_live_catalog_and_exports_real_docx() {
+        let base = project::unique_dir(&std::env::temp_dir(), "rustytex-live-e2e");
         let plugins_dir = base.join("plugins");
+        let proj = base.join("project");
+        fs::create_dir_all(proj.join("images")).unwrap();
 
         let catalog_text = download::fetch_text(&catalog::catalog_url(), 15).expect("catalog fetch failed");
         let entries = catalog::parse_remote_catalog(&catalog_text);
         let ids: Vec<&str> = entries.iter().map(|e| e.id.as_str()).collect();
-        assert_eq!(ids.len(), 2, "expected only the 2 asset packs, got {ids:?}");
-        for expected in ["academic-starter", "pfe-starter"] {
+        assert_eq!(ids.len(), 3, "expected academic-starter, pfe-starter, and word-export, got {ids:?}");
+        for expected in ["academic-starter", "pfe-starter", "word-export"] {
             assert!(ids.contains(&expected), "missing {expected} in {ids:?}");
         }
 
@@ -436,10 +581,68 @@ mod tests {
             println!("Installed {} v{} from {}", entry.id, entry.version, entry.url);
         }
 
+        let word_dir = plugins_dir.join("word-export");
+        let asset = pandoc::platform_asset().expect("platform pandoc asset");
+        let (tmp, archive) = download::download_verified(asset.url, asset.archive_sha256, asset.archive_name, &stop, |_, _| {})
+            .expect("pandoc 3.15 download failed");
+        let dest_bin = pandoc::managed_binary_path(&word_dir);
+        download::extract_binary_from_archive(&archive, pandoc::binary_name(), &dest_bin).expect("pandoc extract failed");
+        let _ = fs::remove_dir_all(&tmp);
+        download::verify_sha256(&dest_bin, asset.binary_sha256).expect("pandoc binary sha256 mismatch");
+        assert!(pandoc::verify_managed_pandoc(&word_dir).is_ok());
+        println!("Verified Pandoc {} binary at {}", pandoc::PANDOC_VERSION, dest_bin.display());
+
         let mgr = Manager::with_folder(plugins_dir);
         let disabled = HashSet::new();
         assert_eq!(mgr.enabled_templates(&disabled).len(), 2);
         assert_eq!(mgr.enabled_dictionaries(&disabled).len(), 1);
+        assert_eq!(mgr.enabled_exporters(&disabled).len(), 1);
+
+        // Create real LaTeX and Typst projects with a bibliography and a real PDF figure.
+        let fig_pdf = crate::pdf::tests::sample(&["PlotData"], "ABCDEF");
+        fs::write(proj.join("images/plot.pdf"), &fig_pdf).unwrap();
+        fs::write(
+            proj.join("refs.bib"),
+            "@article{smith2024,\n  author = {Smith, Jane},\n  title = {Fast LaTeX Exports},\n  year = {2024},\n}\n",
+        )
+        .unwrap();
+        fs::write(
+            proj.join("main.tex"),
+            "\\documentclass{article}\n\\usepackage{graphicx}\n\\begin{document}\n\\section{Results}\nHello Live Word Export \\cite{smith2024}.\n\\begin{figure}\n\\includegraphics[width=0.5\\linewidth]{images/plot.pdf}\n\\end{figure}\n\\end{document}\n",
+        )
+        .unwrap();
+        fs::write(
+            proj.join("main.typ"),
+            "= Typst Results\nHello Typst Export @smith2024.\n#image(\"images/plot.pdf\")\n#bibliography(\"refs.bib\")\n",
+        )
+        .unwrap();
+
+        for (main_rel, out_name, needle) in
+            [("main.tex", "latex.docx", "Hello Live Word Export"), ("main.typ", "typst.docx", "Hello Typst Export")]
+        {
+            let out_docx = base.join(out_name);
+            let log = pandoc::export_verified_docx(&word_dir, &proj, main_rel, &out_docx, &[proj.join("images")])
+                .unwrap_or_else(|(msg, log)| panic!("{main_rel} export failed: {msg}\n{log}"));
+            println!("Exported {out_name} ({} bytes). Log: {}", fs::metadata(&out_docx).unwrap().len(), log.trim());
+            let file = fs::File::open(&out_docx).unwrap();
+            let mut zip = zip::ZipArchive::new(file).unwrap();
+            let mut xml = String::new();
+            let mut has_png = false;
+            for i in 0..zip.len() {
+                let mut entry = zip.by_index(i).unwrap();
+                let name = entry.name().unwrap_or_default().into_owned();
+                if name == "word/document.xml" {
+                    use std::io::Read;
+                    entry.read_to_string(&mut xml).unwrap();
+                } else if name.starts_with("word/media/") && name.ends_with(".png") {
+                    has_png = true;
+                }
+            }
+            assert!(xml.contains(needle), "{out_name} missing '{needle}'");
+            assert!(xml.contains("Smith"), "{out_name} missing citeproc bibliography");
+            assert!(has_png, "{out_name} missing rasterized PNG figure in word/media/");
+        }
+
         let _ = fs::remove_dir_all(&base);
     }
 }

@@ -25,13 +25,41 @@ msgstr "Fichier enregistré"
 msgid "Press F11 or Esc to leave focus mode"
 msgstr "Appuyez sur F11 ou Échap pour quitter le mode concentration"
 
-#: src/app/actions.rs
+#: src/app/actions.rs src/app/dialogs.rs
 msgid "Plugin installed."
 msgstr "Extension installée."
 
 #: src/app/actions.rs src/plugins.rs src/plugins/download.rs
 msgid "Download cancelled."
 msgstr "Téléchargement annulé."
+
+#: src/app/actions.rs
+msgid "This plugin is not installed."
+msgstr "Ce plugin n’est pas installé."
+
+#: src/app/actions.rs
+msgid "Enable this plugin first in Plugins."
+msgstr "Activez d’abord ce plugin dans Plugins."
+
+#: src/app/actions.rs src/plugins/manifest.rs
+msgid "Only verified built-in tool runners are supported."
+msgstr "Seuls les outils intégrés vérifiés sont pris en charge."
+
+#: src/app/actions.rs src/plugins/pandoc.rs
+msgid "Open a .tex or .typ project to export as Word."
+msgstr "Ouvrez un projet .tex ou .typ pour exporter en Word."
+
+#: src/app/actions.rs
+msgid "Word document"
+msgstr "Document Word"
+
+#: src/app/actions.rs
+msgid "Exporting to Word…"
+msgstr "Exportation en Word…"
+
+#: src/app/actions.rs
+msgid "Word document saved to {path}"
+msgstr "Document Word enregistré dans {path}"
 
 #: src/app/actions.rs
 msgid "The rest of the document is still being compiled. Try again in a moment."
@@ -49,7 +77,7 @@ msgstr "Exporter le PDF"
 msgid "PDF saved to {path}"
 msgstr "PDF enregistré dans {path}"
 
-#: src/app/actions.rs src/editor.rs src/share.rs src/view/problems.rs
+#: src/app/actions.rs src/editor.rs src/plugins/pandoc.rs src/share.rs src/view/problems.rs
 msgid "Could not save {name}: {reason}."
 msgstr "Impossible d’enregistrer {name} : {reason}."
 
@@ -130,6 +158,30 @@ msgid "Compilation failed"
 msgstr "Échec de la compilation"
 
 #: src/app/dialogs.rs
+msgid "Install Pandoc for Word export?"
+msgstr "Installer Pandoc pour l’exportation Word ?"
+
+#: src/app/dialogs.rs
+msgid "Export as Word (.docx) downloads and runs the external program Pandoc {version} from GitHub Releases."
+msgstr "Exporter en Word (.docx) télécharge et exécute le programme externe Pandoc {version} depuis GitHub Releases."
+
+#: src/app/dialogs.rs
+msgid "rustyteX verifies both the download and the Pandoc program with SHA-256 before running it:"
+msgstr "rustyteX vérifie le téléchargement et le programme Pandoc avec SHA-256 avant de l’exécuter :"
+
+#: src/app/dialogs.rs src/plugins.rs src/plugins/pandoc.rs
+msgid "No Pandoc download is available for this system."
+msgstr "Aucun téléchargement Pandoc n’est disponible pour ce système."
+
+#: src/app/dialogs.rs
+msgid "Agree and install"
+msgstr "Accepter et installer"
+
+#: src/app/dialogs.rs src/report.rs src/sync.rs src/tools.rs src/view/welcome.rs
+msgid "Cancel"
+msgstr "Annuler"
+
+#: src/app/dialogs.rs
 msgid "Replace in all files?"
 msgstr "Remplacer dans tous les fichiers ?"
 
@@ -140,10 +192,6 @@ msgstr "« {query} » devient « {with} » dans {files} fichiers. Cette acti
 #: src/app/dialogs.rs src/editor.rs
 msgid "Replace all"
 msgstr "Tout remplacer"
-
-#: src/app/dialogs.rs src/report.rs src/sync.rs src/tools.rs src/view/welcome.rs
-msgid "Cancel"
-msgstr "Annuler"
 
 #: src/app/dialogs.rs src/commands.rs src/view/welcome.rs
 msgid "New project"
@@ -298,8 +346,8 @@ msgid "Plugins"
 msgstr "Plugins"
 
 #: src/app/dialogs.rs
-msgid "Optional template and spell-check dictionary packs downloaded from GitHub Releases (SHA-256 verified)."
-msgstr "Packs optionnels de modèles et de dictionnaires téléchargés depuis GitHub Releases (vérifiés par SHA-256)."
+msgid "Optional templates, dictionaries, and Word (.docx) export downloaded from GitHub Releases (SHA-256 verified)."
+msgstr "Modèles, dictionnaires et export Word (.docx) optionnels téléchargés depuis GitHub Releases (vérifiés par SHA-256)."
 
 #: src/app/dialogs.rs
 msgid "Loading plugin catalog…"
@@ -328,6 +376,18 @@ msgstr "Désactiver"
 #: src/app/dialogs.rs src/tools.rs
 msgid "Install"
 msgstr "Installer"
+
+#: src/app/dialogs.rs
+msgid "Pandoc {version} installed (SHA-256 verified)"
+msgstr "Pandoc {version} installé (vérifié par SHA-256)"
+
+#: src/app/dialogs.rs
+msgid "Pandoc {version} not installed yet — click Export as Word to review and install."
+msgstr "Pandoc {version} n’est pas encore installé — cliquez sur Exporter en Word pour vérifier et installer."
+
+#: src/app/dialogs.rs
+msgid "Requires your agreement to download Pandoc {version} (SHA-256 verified)."
+msgstr "Demande votre accord pour télécharger Pandoc {version} (vérifié par SHA-256)."
 
 #: src/app/dialogs.rs src/tools.rs
 msgid "Installing…"
@@ -1955,6 +2015,14 @@ msgstr ""
 msgid "Choose parent folder"
 msgstr "Choisir le dossier parent"
 
+#: src/plugins/catalog.rs src/plugins/download.rs
+msgid "Could not create the plugin folder: {reason}."
+msgstr "Impossible de créer le dossier du plugin : {reason}."
+
+#: src/plugins/catalog.rs
+msgid "Could not write the plugin manifest: {reason}."
+msgstr "Impossible d’écrire le manifeste du plugin : {reason}."
+
 #: src/plugins/download.rs
 msgid "The downloaded plugin was damaged. Try again."
 msgstr "Le plugin téléchargé est endommagé. Réessayez."
@@ -1975,7 +2043,7 @@ msgstr "Impossible de charger le catalogue des plugins. Vérifiez votre connexio
 msgid "Could not load the plugin catalog: {detail}."
 msgstr "Impossible de charger le catalogue des plugins : {detail}."
 
-#: src/plugins/download.rs
+#: src/plugins.rs src/plugins/download.rs
 msgid "Could not prepare a folder for the plugin: {reason}."
 msgstr "Impossible de préparer un dossier pour le plugin : {reason}."
 
@@ -1992,6 +2060,38 @@ msgid "Could not download the plugin: {detail}."
 msgstr "Impossible de télécharger le plugin : {detail}."
 
 #: src/plugins/download.rs
+msgid "This archive format is not supported."
+msgstr "Ce format d’archive n’est pas pris en charge."
+
+#: src/plugins/download.rs
+msgid "Could not open the downloaded archive: {reason}."
+msgstr "Impossible d’ouvrir l’archive téléchargée : {reason}."
+
+#: src/plugins/download.rs
+msgid "The downloaded archive is damaged. Try again."
+msgstr "L’archive téléchargée est endommagée. Réessayez."
+
+#: src/plugins/download.rs
+msgid "Could not write the plugin file: {reason}."
+msgstr "Impossible d’écrire le fichier du plugin : {reason}."
+
+#: src/plugins/download.rs
+msgid "The downloaded archive is too large."
+msgstr "L’archive téléchargée est trop volumineuse."
+
+#: src/plugins/download.rs
+msgid "Could not find {name} inside the downloaded archive."
+msgstr "Impossible de trouver {name} dans l’archive téléchargée."
+
+#: src/plugins/download.rs
+msgid "Could not unpack the archive: {reason}."
+msgstr "Impossible de décompresser l’archive : {reason}."
+
+#: src/plugins/download.rs
+msgid "The downloaded archive could not be unpacked. Try again."
+msgstr "Impossible de décompresser l’archive téléchargée. Réessayez."
+
+#: src/plugins/download.rs
 msgid "Could not install {name}: {why}."
 msgstr "Impossible d’installer {name} : {why}."
 
@@ -2003,18 +2103,6 @@ msgstr "ce n’est pas une archive ZIP valide"
 msgid "it is damaged or incomplete"
 msgstr "elle est endommagée ou incomplète"
 
-#: src/plugins.rs src/plugins/download.rs
-msgid "Could not create the plugins folder: {reason}."
-msgstr "Impossible de créer le dossier des plugins : {reason}."
-
-#: src/plugins/download.rs
-msgid "it is missing plugin.txt"
-msgstr "le fichier plugin.txt est manquant"
-
-#: src/plugins/download.rs
-msgid "Could not install the plugin: {reason}."
-msgstr "Impossible d’installer le plugin : {reason}."
-
 #: src/plugins/download.rs
 msgid "it contains a link that is not allowed"
 msgstr "elle contient un lien non autorisé"
@@ -2024,12 +2112,24 @@ msgid "it contains an unverified program"
 msgstr "elle contient un programme non vérifié"
 
 #: src/plugins/download.rs
-msgid "it has too many files"
-msgstr "elle contient trop de fichiers"
-
-#: src/plugins/download.rs
 msgid "it is too large"
 msgstr "elle est trop volumineuse"
+
+#: src/plugins/download.rs
+msgid "it is missing plugin.txt"
+msgstr "le fichier plugin.txt est manquant"
+
+#: src/plugins.rs src/plugins/download.rs
+msgid "Could not create the plugins folder: {reason}."
+msgstr "Impossible de créer le dossier des plugins : {reason}."
+
+#: src/plugins/download.rs
+msgid "Could not install the plugin: {reason}."
+msgstr "Impossible d’installer le plugin : {reason}."
+
+#: src/plugins/download.rs
+msgid "it has too many files"
+msgstr "elle contient trop de fichiers"
 
 #: src/plugins/download.rs
 msgid "it contains an unsafe path"
@@ -2040,8 +2140,16 @@ msgid "Asset pack"
 msgstr "Pack de ressources"
 
 #: src/plugins/manifest.rs
+msgid "External tool"
+msgstr "Outil externe"
+
+#: src/plugins/manifest.rs
 msgid "This plugin requires a newer version of rustyteX."
 msgstr "Ce plugin nécessite une version plus récente de rustyteX."
+
+#: src/plugins/manifest.rs
+msgid "Unknown plugin kind: {kind}."
+msgstr "Type de plugin inconnu : {kind}."
 
 #: src/plugins.rs src/plugins/manifest.rs
 msgid "The plugin id is missing or invalid."
@@ -2050,6 +2158,54 @@ msgstr "L’identifiant du plugin est manquant ou invalide."
 #: src/plugins/manifest.rs
 msgid "The plugin manifest is missing a name."
 msgstr "Le manifeste du plugin n’a pas de nom."
+
+#: src/plugins/manifest.rs
+msgid "Exporter plugins must specify a simple file extension."
+msgstr "Les plugins d’exportation doivent indiquer une extension de fichier simple."
+
+#: src/plugins/pandoc.rs
+msgid "Pandoc is not installed yet."
+msgstr "Pandoc n’est pas encore installé."
+
+#: src/plugins/pandoc.rs
+msgid "Pandoc failed SHA-256 verification and was not run. Reinstall Export as Word in Plugins."
+msgstr "La vérification SHA-256 de Pandoc a échoué et il n’a pas été exécuté. Réinstallez Exporter en Word dans Plugins."
+
+#: src/plugins/pandoc.rs
+msgid "Could not prepare a folder for Word export: {reason}."
+msgstr "Impossible de préparer un dossier pour l’export Word : {reason}."
+
+#: src/plugins/pandoc.rs
+msgid "Could not find {name} to export."
+msgstr "Impossible de trouver {name} à exporter."
+
+#: src/plugins/pandoc.rs
+msgid "Could not run Pandoc: {reason}."
+msgstr "Impossible d’exécuter Pandoc : {reason}."
+
+#: src/plugins/pandoc.rs
+msgid "Could not start Pandoc: {reason}."
+msgstr "Impossible de démarrer Pandoc : {reason}."
+
+#: src/plugins/pandoc.rs
+msgid "Exporting to Word took too long and was stopped."
+msgstr "L’exportation en Word a pris trop de temps et a été arrêtée."
+
+#: src/plugins/pandoc.rs
+msgid "Pandoc did not produce a Word file. Check the log for details."
+msgstr "Pandoc n’a pas produit de fichier Word. Consultez le journal pour plus de détails."
+
+#: src/plugins/pandoc.rs
+msgid "Pandoc produced an empty Word file. Check the log for details."
+msgstr "Pandoc a produit un fichier Word vide. Consultez le journal pour plus de détails."
+
+#: src/plugins/pandoc.rs
+msgid "Could not export as Word. Check the log for details."
+msgstr "Impossible d’exporter en Word. Consultez le journal pour plus de détails."
+
+#: src/plugins/pandoc.rs
+msgid "Could not export as Word: {detail}"
+msgstr "Impossible d’exporter en Word : {detail}"
 
 #: src/plugins.rs
 msgid "There is no place for plugins."

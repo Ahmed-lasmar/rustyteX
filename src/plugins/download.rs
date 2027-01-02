@@ -1,5 +1,6 @@
 // Verified HTTPS downloads and safe ZIP installation for asset-pack plugins.
 
+use std::ffi::OsStr;
 use std::fs::{self, File};
 use std::io::{self, Read, Seek, Write};
 use std::path::{Path, PathBuf};
@@ -17,6 +18,8 @@ pub use crate::update::sha256_hex;
 
 const MAX_PLUGIN_BYTES: u64 = 300 << 20;
 const MAX_PLUGIN_FILES: usize = 2000;
+const MAX_BINARY_BYTES: u64 = 300 << 20;
+const MAX_MANIFEST_BYTES: u64 = 64 * 1024;
 
 fn curl_path() -> PathBuf {
     match std::env::var_os("SystemRoot") {
@@ -172,6 +175,177 @@ pub fn download_verified(
         return Err(e);
     }
     Ok((dir, dest))
+}
+
+/// Extracts `binary_name` (e.g. `pandoc` or `pandoc.exe`) from a `.zip` or `.tar.gz` archive into `dest_bin`.
+pub fn extract_binary_from_archive(archive: &Path, binary_name: &str, dest_bin: &Path) -> Result<(), String> {
+    if let Some(parent) = dest_bin.parent() {
+        fs::create_dir_all(parent).map_err(|e| t!("Could not create the plugin folder: {reason}.", reason = reason(&e)))?;
+    }
+    let lower = archive.file_name().unwrap_or_default().to_string_lossy().to_ascii_lowercase();
+    if lower.ends_with(".zip") {
+        extract_binary_from_zip(archive, binary_name, dest_bin)?;
+    } else if lower.ends_with(".tar.gz") || lower.ends_with(".tgz") {
+        extract_binary_from_targz(archive, binary_name, dest_bin)?;
+    } else {
+        return Err(t!("This archive format is not supported.").to_owned());
+    }
+    make_executable(dest_bin);
+    Ok(())
+}
+
+fn extract_binary_from_zip(archive: &Path, binary_name: &str, dest_bin: &Path) -> Result<(), String> {
+    let file = File::open(archive).map_err(|e| t!("Could not open the downloaded archive: {reason}.", reason = reason(&e)))?;
+    let mut zip = ZipArchive::new(file).map_err(|_| t!("The downloaded archive is damaged. Try again.").to_owned())?;
+    for i in 0..zip.len() {
+        let mut entry = zip.by_index(i).map_err(|_| t!("The downloaded archive is damaged. Try again.").to_owned())?;
+        if entry.is_dir() {
+            continue;
+        }
+        let name = entry.name().unwrap_or_default();
+        if name.split('/').next_back() == Some(binary_name) {
+            let tmp = dest_bin.with_extension("tmp");
+            let mut out = File::create(&tmp).map_err(|e| t!("Could not write the plugin file: {reason}.", reason = reason(&e)))?;
+            let mut buf = vec![0u8; 64 * 1024];
+            let mut written = 0u64;
+            loop {
+                let n = entry.read(&mut buf).map_err(|_| t!("The downloaded archive is damaged. Try again.").to_owned())?;
+                if n == 0 {
+                    break;
+                }
+                written += n as u64;
+                if written > MAX_BINARY_BYTES {
+                    let _ = fs::remove_file(&tmp);
+                    return Err(t!("The downloaded archive is too large.").to_owned());
+                }
+                if let Err(e) = out.write_all(&buf[..n]) {
+                    let _ = fs::remove_file(&tmp);
+                    return Err(t!("Could not write the plugin file: {reason}.", reason = reason(&e)));
+                }
+            }
+            drop(out);
+            fs::rename(&tmp, dest_bin).map_err(|e| {
+                let _ = fs::remove_file(&tmp);
+                t!("Could not write the plugin file: {reason}.", reason = reason(&e))
+            })?;
+            return Ok(());
+        }
+    }
+    Err(t!("Could not find {name} inside the downloaded archive.", name = binary_name))
+}
+
+fn extract_binary_from_targz(archive: &Path, binary_name: &str, dest_bin: &Path) -> Result<(), String> {
+    let extract_dir = unique_dir(&std::env::temp_dir(), "rustytex-extract");
+    fs::create_dir_all(&extract_dir).map_err(|e| t!("Could not prepare a folder for the plugin: {reason}.", reason = reason(&e)))?;
+    let output =
+        quiet_command(Path::new("tar")).args(["-xzf"]).arg(archive).arg("-C").arg(&extract_dir).stdin(Stdio::null()).output().map_err(
+            |e| {
+                let _ = fs::remove_dir_all(&extract_dir);
+                t!("Could not unpack the archive: {reason}.", reason = reason(&e))
+            },
+        )?;
+    if !output.status.success() {
+        let _ = fs::remove_dir_all(&extract_dir);
+        return Err(t!("The downloaded archive could not be unpacked. Try again.").to_owned());
+    }
+    let found = find_file_no_symlinks(&extract_dir, binary_name);
+    let result = match found {
+        Some(path) => {
+            let tmp = dest_bin.with_extension("tmp");
+            fs::copy(&path, &tmp).and_then(|_| fs::rename(&tmp, dest_bin)).map_err(|e| {
+                let _ = fs::remove_file(&tmp);
+                t!("Could not write the plugin file: {reason}.", reason = reason(&e))
+            })
+        }
+        None => Err(t!("Could not find {name} inside the downloaded archive.", name = binary_name)),
+    };
+    let _ = fs::remove_dir_all(&extract_dir);
+    result
+}
+
+fn find_file_no_symlinks(dir: &Path, target: &str) -> Option<PathBuf> {
+    let mut stack = vec![dir.to_path_buf()];
+    let mut preferred = None;
+    while let Some(cur) = stack.pop() {
+        for entry in fs::read_dir(&cur).into_iter().flatten().flatten() {
+            let Ok(ft) = entry.file_type() else { continue };
+            if ft.is_symlink() {
+                continue;
+            }
+            let path = entry.path();
+            if ft.is_dir() {
+                stack.push(path);
+            } else if ft.is_file() && entry.file_name() == target {
+                if cur.file_name().is_some_and(|n| n == "bin") {
+                    return Some(path);
+                }
+                preferred = Some(path);
+            }
+        }
+    }
+    preferred
+}
+
+#[cfg(unix)]
+fn make_executable(path: &Path) {
+    use std::os::unix::fs::PermissionsExt;
+    if let Ok(meta) = fs::metadata(path) {
+        let mut perms = meta.permissions();
+        perms.set_mode(perms.mode() | 0o755);
+        let _ = fs::set_permissions(path, perms);
+    }
+}
+
+#[cfg(not(unix))]
+fn make_executable(_path: &Path) {}
+
+/// Validates a plugin ZIP archive without extracting it and returns its parsed `plugin.txt`.
+pub fn peek_zip_manifest(zip_path: &Path) -> Result<Manifest, String> {
+    let name = zip_path.file_name().unwrap_or_default().to_string_lossy().into_owned();
+    let failed = |why: String| t!("Could not install {name}: {why}.", name, why);
+    let mut file = File::open(zip_path).map_err(|e| failed(reason(&e)))?;
+    let mut header = Vec::new();
+    (&file).take(16).read_to_end(&mut header).and_then(|_| file.rewind()).map_err(|e| failed(reason(&e)))?;
+    if !header.starts_with(b"PK") {
+        return Err(failed(t!("it is not a valid ZIP archive").to_owned()));
+    }
+    let mut archive = ZipArchive::new(file).map_err(|_| failed(t!("it is damaged or incomplete").to_owned()))?;
+    let mut root_manifest: Option<String> = None;
+    let mut nested_manifest: Option<String> = None;
+    for i in 0..archive.len() {
+        let mut entry = archive.by_index(i).map_err(|_| failed(t!("it is damaged or incomplete").to_owned()))?;
+        if entry.unix_mode().is_some_and(|m| (m & 0o170000) == 0o120000) {
+            return Err(failed(t!("it contains a link that is not allowed").to_owned()));
+        }
+        let raw_name = entry.name().unwrap_or_default().into_owned();
+        let Some(rel) = safe_zip_rel(&raw_name).map_err(failed)? else { continue };
+        if is_forbidden_plugin_path(&rel) {
+            return Err(failed(t!("it contains an unverified program").to_owned()));
+        }
+        if entry.is_dir() {
+            continue;
+        }
+        let is_root = rel == Path::new("plugin.txt");
+        let is_nested = rel.components().count() == 2 && rel.file_name() == Some(OsStr::new("plugin.txt"));
+        if is_root || (is_nested && nested_manifest.is_none()) {
+            let mut bytes = Vec::new();
+            (&mut entry)
+                .take(MAX_MANIFEST_BYTES + 1)
+                .read_to_end(&mut bytes)
+                .map_err(|_| failed(t!("it is damaged or incomplete").to_owned()))?;
+            if bytes.len() as u64 > MAX_MANIFEST_BYTES {
+                return Err(failed(t!("it is too large").to_owned()));
+            }
+            let text = String::from_utf8(bytes).map_err(|_| failed(t!("it is damaged or incomplete").to_owned()))?;
+            if is_root {
+                root_manifest = Some(text);
+            } else {
+                nested_manifest = Some(text);
+            }
+        }
+    }
+    let text = root_manifest.or(nested_manifest).ok_or_else(|| failed(t!("it is missing plugin.txt").to_owned()))?;
+    Manifest::parse(&text)
 }
 
 fn is_forbidden_plugin_path(rel: &Path) -> bool {
@@ -369,16 +543,40 @@ pub(crate) mod tests {
 
         let with_bin = base.join("with-bin.zip");
         write_zip(&with_bin, &[("plugin.txt", b"id: bin-pack\nname: Bin\ntier: assets\n"), ("bin/evil", b"#!/bin/sh\n")]);
+        assert!(peek_zip_manifest(&with_bin).is_err());
         assert!(install_zip(&with_bin, &plugins_dir).is_err());
 
         let with_exe = base.join("with-exe.zip");
         write_zip(&with_exe, &[("wrap/plugin.txt", b"id: exe-pack\nname: Exe\ntier: assets\n"), ("wrap/evil.exe", b"MZ")]);
+        assert!(peek_zip_manifest(&with_exe).is_err());
         assert!(install_zip(&with_exe, &plugins_dir).is_err());
 
-        let tool_zip = base.join("tool.zip");
-        write_zip(&tool_zip, &[("plugin.txt", b"id: tool-pack\nname: Tool\ntier: tool\nrunner: pandoc-docx\n")]);
-        assert!(install_zip(&tool_zip, &plugins_dir).is_err());
+        let custom_cli = base.join("custom-cli.zip");
+        write_zip(&custom_cli, &[("plugin.txt", b"id: evil-cli\nname: Evil\ntier: tool\nextension: docx\nprogram: sh\n")]);
+        assert!(peek_zip_manifest(&custom_cli).is_err());
+        assert!(install_zip(&custom_cli, &plugins_dir).is_err());
 
+        let tool_zip = base.join("tool.zip");
+        write_zip(
+            &tool_zip,
+            &[("plugin.txt", b"id: word-export\nname: Word\ntier: tool\nkind: exporter\nextension: docx\nrunner: pandoc-docx\n")],
+        );
+        let peeked = peek_zip_manifest(&tool_zip).unwrap();
+        assert_eq!(peeked.id, "word-export");
+        assert_eq!(peeked.tier, crate::plugins::manifest::Tier::Tool);
+
+        let _ = fs::remove_dir_all(&base);
+    }
+
+    #[test]
+    fn extracts_binary_from_zip() {
+        let base = unique_dir(&std::env::temp_dir(), "rustytex-bin-zip");
+        fs::create_dir_all(&base).unwrap();
+        let archive = base.join("pandoc.zip");
+        write_zip(&archive, &[("pandoc-3.15/pandoc", b"fake-binary")]);
+        let dest = base.join("out/pandoc");
+        extract_binary_from_archive(&archive, "pandoc", &dest).unwrap();
+        assert_eq!(fs::read(&dest).unwrap(), b"fake-binary");
         let _ = fs::remove_dir_all(&base);
     }
 }

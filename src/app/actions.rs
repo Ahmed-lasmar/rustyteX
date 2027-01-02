@@ -45,6 +45,7 @@ pub enum TopAction {
     Clone,
     Share,
     ManagePlugins,
+    RunPlugin(String),
 }
 
 impl App {
@@ -178,6 +179,7 @@ impl App {
                     self.plugins.refresh_catalog(false, move || ctx_bg.request_repaint());
                 }
             }
+            TopAction::RunPlugin(id) => self.run_plugin(&id, ctx),
             TopAction::Quit => {
                 save_config(&self.cfg);
                 ctx.send_viewport_cmd(egui::ViewportCommand::Close);
@@ -210,6 +212,89 @@ impl App {
                 }
             }
         }
+    }
+
+    pub fn run_plugin(&mut self, id: &str, ctx: &egui::Context) {
+        let (manifest, plugin_dir) = {
+            let Some(plugin) = self.plugins.find(id) else {
+                self.toast(t!("This plugin is not installed."), true);
+                return;
+            };
+            (plugin.manifest.clone(), plugin.dir.clone())
+        };
+        if self.cfg.disabled_plugins.contains(id) {
+            self.toast(t!("Enable this plugin first in Plugins."), false);
+            return;
+        }
+        if self.project.is_none() {
+            self.toast(t!("No project open."), true);
+            return;
+        }
+        if !self.save_active() {
+            return;
+        }
+        if manifest.runner == "pandoc-docx" {
+            self.run_word_export(&manifest, &plugin_dir, ctx);
+        } else {
+            self.toast(t!("Only verified built-in tool runners are supported."), true);
+        }
+    }
+
+    fn run_word_export(&mut self, manifest: &plugins::Manifest, plugin_dir: &Path, ctx: &egui::Context) {
+        let bin_path = plugins::pandoc::managed_binary_path(plugin_dir);
+        if !bin_path.is_file() {
+            self.dialog = Dialog::ConfirmPluginProgram(dialogs::PendingProgramInstall::WordExport);
+            return;
+        }
+        if let Err(msg) = plugins::pandoc::verify_managed_pandoc(plugin_dir) {
+            self.plugins.last_error = Some(msg.clone());
+            self.toast(msg, true);
+            self.dialog = Dialog::Plugins;
+            return;
+        }
+        let Some((root, name, main_rel, pic_folders)) = self.project.as_ref().and_then(|p| {
+            let main_rel = p.document().or_else(|| p.active.clone())?;
+            Some((p.root.clone(), p.name(), main_rel, self.picture_folders()))
+        }) else {
+            self.toast(t!("Open a .tex or .typ project to export as Word."), true);
+            return;
+        };
+        let default_name = format!("{name}.docx");
+        let Some(mut dest) = rfd::FileDialog::new()
+            .set_title(lang::name(&manifest.command))
+            .add_filter(t!("Word document"), &["docx"])
+            .set_directory(&root)
+            .set_file_name(&default_name)
+            .save_file()
+        else {
+            return;
+        };
+        if dest.extension().is_none() {
+            dest.set_extension("docx");
+        }
+        let plugin_dir_owned = plugin_dir.to_path_buf();
+        let dest_for_msg = dest.clone();
+        self.work(
+            ctx,
+            t!("Exporting to Word…").to_owned(),
+            move || plugins::pandoc::export_verified_docx(&plugin_dir_owned, &root, &main_rel, &dest, &pic_folders),
+            move |app, _, result| match result {
+                Ok(log) => {
+                    if !log.trim().is_empty() {
+                        app.log = log;
+                    }
+                    app.toast(t!("Word document saved to {path}", path = dest_for_msg.display()), false);
+                }
+                Err((message, log)) => {
+                    if !log.trim().is_empty() {
+                        app.log = log;
+                        app.bottom_tab = BottomTab::Log;
+                        app.show_log = true;
+                    }
+                    app.toast(message, true);
+                }
+            },
+        );
     }
 
     pub fn export_pdf(&mut self) {

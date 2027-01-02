@@ -49,6 +49,7 @@ pub struct MenuState {
     pub language: String,
     pub spelling: Language,
     pub extra_dicts: Vec<(String, String)>,
+    pub exporters: Vec<(String, String)>,
     pub recent: Vec<PathBuf>,
     pub git_host: git::Host,
 }
@@ -180,6 +181,9 @@ pub fn sync(ctx: &egui::Context, state: &MenuState) {
     ));
     file_menu.addItem(&action_item(mtm, &target, &mut actions, t!("Save"), "Ctrl+S", MenuEvent::Action(TopAction::Save), open));
     file_menu.addItem(&action_item(mtm, &target, &mut actions, t!("Export PDF…"), "Ctrl+E", MenuEvent::Action(TopAction::ExportPdf), open));
+    for (id, label) in &state.exporters {
+        file_menu.addItem(&action_item(mtm, &target, &mut actions, label, "", MenuEvent::Action(TopAction::RunPlugin(id.clone())), open));
+    }
     file_menu.addItem(&action_item(mtm, &target, &mut actions, t!("Work together…"), "", MenuEvent::Action(TopAction::Share), open));
     let sync_label = match state.git_host {
         git::Host::GitHub => t!("Sync with GitHub…"),

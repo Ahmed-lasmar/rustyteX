@@ -186,6 +186,19 @@ impl App {
                                 if open && menu_item(ui, t!("Export PDF…"), "Ctrl+E") {
                                     action = Some(TopAction::ExportPdf);
                                 }
+                                if open {
+                                    let exporters: Vec<(String, String)> = self
+                                        .plugins
+                                        .enabled_exporters(&self.cfg.disabled_plugins)
+                                        .into_iter()
+                                        .map(|p| (p.manifest.id.clone(), lang::name(&p.manifest.menu).to_owned()))
+                                        .collect();
+                                    for (id, label) in exporters {
+                                        if menu_item(ui, &label, "") {
+                                            action = Some(TopAction::RunPlugin(id));
+                                        }
+                                    }
+                                }
                                 if open && menu_item(ui, t!("Work together…"), "") {
                                     action = Some(TopAction::Share);
                                 }
@@ -367,6 +380,12 @@ impl App {
                     .enabled_dictionaries(&self.cfg.disabled_plugins)
                     .into_iter()
                     .map(|d| (d.code.clone(), d.name.clone()))
+                    .collect(),
+                exporters: self
+                    .plugins
+                    .enabled_exporters(&self.cfg.disabled_plugins)
+                    .into_iter()
+                    .map(|p| (p.manifest.id.clone(), lang::name(&p.manifest.menu).to_owned()))
                     .collect(),
                 recent: self.cfg.recent.clone(),
                 git_host: self.git_host(),

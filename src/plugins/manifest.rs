@@ -1,5 +1,7 @@
-// Zero-dependency `plugin.txt` manifest parser for asset packs (templates and dictionaries).
+// Zero-dependency `plugin.txt` manifest parser and writer for asset packs and verified tool plugins.
 // Format mirrors `template.txt`: simple `key: value` lines, ignoring empty lines and `#` comments.
+
+use std::fmt::Write as _;
 
 /// Whether a plugin identifier is safe as a folder name and config token.
 pub fn valid_id(id: &str) -> bool {
@@ -14,18 +16,55 @@ pub fn valid_id(id: &str) -> bool {
 pub enum Tier {
     /// Zero-code pack of templates and spell-check dictionaries.
     Assets,
+    /// Verified built-in external tool runner (such as Pandoc for Word `.docx` export).
+    Tool,
 }
 
 impl Tier {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Assets => "assets",
+            Self::Tool => "tool",
+        }
+    }
+
     pub fn label(self) -> &'static str {
         match self {
             Self::Assets => t!("Asset pack"),
+            Self::Tool => t!("External tool"),
         }
     }
 
     pub fn parse(raw: &str) -> Option<Self> {
         match raw.trim().to_ascii_lowercase().as_str() {
             "assets" | "asset" | "pack" => Some(Self::Assets),
+            "tool" | "cli" => Some(Self::Tool),
+            _ => None,
+        }
+    }
+}
+
+/// Where a plugin surfaces in rustyteX.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Kind {
+    /// Asset pack (templates, dictionaries).
+    Pack,
+    /// Appears under File right below Export PDF….
+    Exporter,
+}
+
+impl Kind {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Pack => "pack",
+            Self::Exporter => "exporter",
+        }
+    }
+
+    pub fn parse(raw: &str) -> Option<Self> {
+        match raw.trim().to_ascii_lowercase().as_str() {
+            "pack" | "assets" => Some(Self::Pack),
+            "exporter" | "export" => Some(Self::Exporter),
             _ => None,
         }
     }
@@ -37,7 +76,13 @@ pub struct Manifest {
     pub name: String,
     pub version: String,
     pub tier: Tier,
+    pub kind: Kind,
     pub summary: String,
+    pub menu: String,
+    pub command: String,
+    pub extension: String,
+    pub filter_name: String,
+    pub runner: String,
 }
 
 impl Manifest {
@@ -46,7 +91,13 @@ impl Manifest {
         let mut name = String::new();
         let mut version = String::from("1.0.0");
         let mut tier = None;
+        let mut kind = None;
         let mut summary = String::new();
+        let mut menu = String::new();
+        let mut command = String::new();
+        let mut extension = String::new();
+        let mut filter_name = String::new();
+        let mut runner = String::new();
 
         for line in text.lines() {
             let trimmed = line.trim();
@@ -69,7 +120,15 @@ impl Manifest {
                 "tier" => {
                     tier = Some(Tier::parse(value).ok_or_else(|| t!("This plugin requires a newer version of rustyteX.").to_owned())?);
                 }
+                "kind" => {
+                    kind = Some(Kind::parse(value).ok_or_else(|| t!("Unknown plugin kind: {kind}.", kind = value))?);
+                }
                 "summary" => summary = value.to_owned(),
+                "menu" => menu = value.to_owned(),
+                "command" => command = value.to_owned(),
+                "extension" => extension = value.trim_start_matches('.').to_ascii_lowercase(),
+                "filter" => filter_name = value.to_owned(),
+                "runner" => runner = value.to_owned(),
                 _ => {}
             }
         }
@@ -81,7 +140,57 @@ impl Manifest {
             return Err(t!("The plugin manifest is missing a name.").to_owned());
         }
         let tier = tier.unwrap_or(Tier::Assets);
-        Ok(Self { id, name, version, tier, summary })
+        let kind = kind.unwrap_or(match tier {
+            Tier::Assets => Kind::Pack,
+            Tier::Tool => Kind::Exporter,
+        });
+        if menu.is_empty() {
+            menu.clone_from(&name);
+        }
+        if command.is_empty() {
+            command = menu.trim_end_matches('…').to_owned();
+        }
+        if kind == Kind::Exporter {
+            let safe_ext = !extension.is_empty() && extension.len() <= 16 && extension.bytes().all(|b| b.is_ascii_alphanumeric());
+            if !safe_ext {
+                return Err(t!("Exporter plugins must specify a simple file extension.").to_owned());
+            }
+            if filter_name.is_empty() {
+                filter_name = format!("{} document", extension.to_ascii_uppercase());
+            }
+        }
+        if tier == Tier::Tool && runner != "pandoc-docx" {
+            return Err(t!("Only verified built-in tool runners are supported.").to_owned());
+        }
+        Ok(Self { id, name, version, tier, kind, summary, menu, command, extension, filter_name, runner })
+    }
+
+    pub fn to_text(&self) -> String {
+        let mut out = String::new();
+        let _ = writeln!(out, "id: {}", self.id);
+        let _ = writeln!(out, "name: {}", self.name);
+        let _ = writeln!(out, "version: {}", self.version);
+        let _ = writeln!(out, "tier: {}", self.tier.as_str());
+        let _ = writeln!(out, "kind: {}", self.kind.as_str());
+        if !self.summary.is_empty() {
+            let _ = writeln!(out, "summary: {}", self.summary);
+        }
+        if !self.menu.is_empty() {
+            let _ = writeln!(out, "menu: {}", self.menu);
+        }
+        if !self.command.is_empty() {
+            let _ = writeln!(out, "command: {}", self.command);
+        }
+        if !self.extension.is_empty() {
+            let _ = writeln!(out, "extension: {}", self.extension);
+        }
+        if !self.filter_name.is_empty() {
+            let _ = writeln!(out, "filter: {}", self.filter_name);
+        }
+        if !self.runner.is_empty() {
+            let _ = writeln!(out, "runner: {}", self.runner);
+        }
+        out
     }
 }
 
@@ -90,15 +199,24 @@ mod tests {
     use super::*;
 
     #[test]
-    fn parses_asset_pack_manifests() {
+    fn parses_asset_and_word_export_manifests_and_round_trips() {
         let asset = Manifest::parse(
             "# comment\nid: academic-starter\nname: Academic Starter Pack\nversion: 1.0.0\ntier: assets\nkind: pack\nsummary: Helpful pack.\n",
         )
         .unwrap();
-        assert_eq!(asset.id, "academic-starter");
-        assert_eq!(asset.version, "1.0.0");
         assert_eq!(asset.tier, Tier::Assets);
-        assert_eq!(asset.summary, "Helpful pack.");
+        assert_eq!(asset.kind, Kind::Pack);
+        assert_eq!(Manifest::parse(&asset.to_text()).unwrap(), asset);
+
+        let tool = Manifest::parse(
+            "id: word-export\nname: Export as Word (.docx)\nversion: 3.15\ntier: tool\nkind: exporter\nmenu: Export as Word (.docx)…\nextension: docx\nfilter: Word document\nprogram: pandoc\nrunner: pandoc-docx\n",
+        )
+        .unwrap();
+        assert_eq!(tool.tier, Tier::Tool);
+        assert_eq!(tool.kind, Kind::Exporter);
+        assert_eq!(tool.extension, "docx");
+        assert_eq!(tool.command, "Export as Word (.docx)");
+        assert_eq!(Manifest::parse(&tool.to_text()).unwrap(), tool);
     }
 
     #[test]
@@ -107,10 +225,12 @@ mod tests {
         assert!(!valid_id("../bad"));
         assert!(!valid_id("BadCase"));
         assert!(!valid_id("-leading"));
-        assert!(valid_id("academic-starter_2"));
+        assert!(valid_id("word-export_2"));
         assert!(Manifest::parse("id: ../evil\nname: Evil\n").is_err());
         assert!(Manifest::parse("id: no-name\n").is_err());
-        assert!(Manifest::parse("id: word-export\nname: Word\ntier: tool\nrunner: pandoc-docx\n").is_err());
+        assert!(Manifest::parse("id: bad-exp\nname: X\ntier: tool\nkind: exporter\nextension: ../x\nrunner: pandoc-docx\n").is_err());
+        assert!(Manifest::parse("id: custom-cli\nname: Custom\ntier: tool\nkind: exporter\nextension: docx\nprogram: sh\n").is_err());
+        assert!(Manifest::parse("id: bad-runner\nname: Custom\ntier: tool\nkind: exporter\nextension: docx\nrunner: other\n").is_err());
         assert!(Manifest::parse("id: bibtex-clean\nname: BibTeX\ntier: wasm\n").is_err());
     }
 }

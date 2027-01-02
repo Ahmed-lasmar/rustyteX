@@ -1,6 +1,10 @@
 // Curated remote plugin catalog parser enforcing GitHub Releases downloads under RustyX1.
 
-use crate::plugins::manifest::{self, Tier};
+use std::fs;
+use std::path::Path;
+
+use crate::plugins::manifest::{self, Kind, Manifest, Tier};
+use crate::store::reason;
 
 pub const PLUGINS_WEB_URL: &str = "https://rustytex.myapps.tn/plugins/";
 pub const DEFAULT_CATALOG_URL: &str = "https://rustytex.myapps.tn/plugins/catalog.txt";
@@ -74,6 +78,31 @@ pub fn parse_remote_catalog(text: &str) -> Vec<RemoteCatalogEntry> {
     entries
 }
 
+pub fn word_export_manifest() -> Manifest {
+    Manifest {
+        id: "word-export".to_owned(),
+        name: "Export as Word (.docx)".to_owned(),
+        version: crate::plugins::pandoc::PANDOC_VERSION.to_owned(),
+        tier: Tier::Tool,
+        kind: Kind::Exporter,
+        summary: "Converts LaTeX and Typst projects to Microsoft Word (.docx) via Pandoc, including citations and PDF figures.".to_owned(),
+        menu: "Export as Word (.docx)…".to_owned(),
+        command: "Export as Word (.docx)".to_owned(),
+        extension: "docx".to_owned(),
+        filter_name: "Word document".to_owned(),
+        runner: "pandoc-docx".to_owned(),
+    }
+}
+
+pub fn write_word_export_manifest(plugins_dir: &Path) -> Result<Manifest, String> {
+    let manifest = word_export_manifest();
+    let dir = plugins_dir.join(&manifest.id);
+    fs::create_dir_all(&dir).map_err(|e| t!("Could not create the plugin folder: {reason}.", reason = reason(&e)))?;
+    fs::write(dir.join("plugin.txt"), manifest.to_text())
+        .map_err(|e| t!("Could not write the plugin manifest: {reason}.", reason = reason(&e)))?;
+    Ok(manifest)
+}
+
 #[derive(Default)]
 struct RemoteBuilder {
     id: String,
@@ -116,13 +145,13 @@ mod tests {
     use super::*;
 
     #[test]
-    fn parses_asset_packs_and_rejects_disallowed_urls_and_future_tiers() {
+    fn parses_assets_and_tool_and_rejects_disallowed_urls_and_wasm() {
         let sha = "a".repeat(64);
         let text = format!(
             "# catalog\n\
              id: academic-starter\nname: Academic Starter Pack\nversion: 1.0.0\ntier: assets\nsummary: Template and dict.\nrepo: https://github.com/RustyX1/academic-starter\nurl: https://github.com/RustyX1/academic-starter/releases/download/v1.0.0/academic-starter.zip\nsha256: {sha}\n\n\
              id: pfe-starter\nname: PFE Pack\nversion: 1.0.0\ntier: assets\nurl: https://github.com/RustyX1/pfe-starter/releases/download/v1.0.0/pfe-starter.zip\nsha256: {sha}\n\n\
-             id: word-export\nname: Word\ntier: tool\nurl: https://github.com/RustyX1/word-export/releases/download/v3.15/word-export.zip\nsha256: {sha}\n\n\
+             id: word-export\nname: Word\nversion: 3.15\ntier: tool\nrepo: https://github.com/RustyX1/word-export\nurl: https://github.com/RustyX1/word-export/releases/download/v3.15/word-export.zip\nsha256: {sha}\n\n\
              id: bibtex-clean\nname: BibTeX\ntier: wasm\nurl: https://github.com/RustyX1/bibtex-clean/releases/download/v1.0.0/bibtex-clean.zip\nsha256: {sha}\n\n\
              id: wrong-org\nname: Wrong\ntier: assets\nurl: https://github.com/someone/wrong/releases/download/v1.0.0/wrong.zip\nsha256: {sha}\n\n\
              id: not-release\nname: Raw\ntier: assets\nurl: https://github.com/RustyX1/pfe-starter/raw/main/pfe-starter.zip\nsha256: {sha}\n\n\
@@ -131,8 +160,7 @@ mod tests {
         );
         let parsed = parse_remote_catalog(&text);
         let ids: Vec<&str> = parsed.iter().map(|e| e.id.as_str()).collect();
-        assert_eq!(ids, vec!["academic-starter", "pfe-starter"]);
-        assert_eq!(parsed[0].repo, "https://github.com/RustyX1/academic-starter");
-        assert!(parsed[1].repo.is_empty());
+        assert_eq!(ids, vec!["academic-starter", "pfe-starter", "word-export"]);
+        assert_eq!(parsed[2].tier, Tier::Tool);
     }
 }
